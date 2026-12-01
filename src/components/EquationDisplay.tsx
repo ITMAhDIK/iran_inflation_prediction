@@ -2,18 +2,20 @@ import { useEffect, useRef, useState } from 'react';
 import { VARS, VAR_IDS, type Range, type Values, type VarId } from '../types/economicVariables';
 import { formatValue } from '../engine/formatting';
 import { rearrangement, type SolveResult } from '../engine/quantityTheory';
+import type { OutputMode } from '../engine/transform';
 
 interface Props {
   unknown: VarId; values: Values; ranges: Record<VarId, Range>;
   result: SolveResult; onNavigate: (id: VarId) => void;
+  mode: OutputMode; baseline: Record<VarId, number>;
 }
 
-export function EquationDisplay({ unknown, values, ranges, result, onNavigate }: Props) {
+export function EquationDisplay({ unknown, values, ranges, result, onNavigate, mode, baseline }: Props) {
   const [pinned, setPinned] = useState<VarId | null>(null);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  const show = (id: VarId) => (id === unknown && !result.ok ? '?' : formatValue(values[id], id));
+  const show = (id: VarId) => (id === unknown && !result.ok ? '?' : formatValue(values[id], id, mode, baseline));
   const click = (id: VarId) => {
     setPinned(id); // keeps the tooltip readable on touch screens
     window.clearTimeout(timer.current);
@@ -21,24 +23,26 @@ export function EquationDisplay({ unknown, values, ranges, result, onNavigate }:
     onNavigate(id);
   };
 
+  const modeLabel = mode === 'percentage' ? '% change from baseline' : '';
   const term = (id: VarId) => {
     const isU = id === unknown;
     const r = ranges[id];
+    const valueText = show(id);
     return (
       <span className="term" key={id}>
         <button
           type="button"
           className={`eq-btn${isU ? ' is-unknown' : ''}${!result.ok && isU ? ' is-error' : ''}`}
-          aria-label={`${VARS[id].name} (${id}), ${show(id)}, ${isU ? 'calculated' : 'independent'}. Go to ${isU ? 'result' : 'control'}.`}
+          aria-label={`${VARS[id].name} (${id}), ${valueText}${modeLabel ? `, ${modeLabel}` : ''}, ${isU ? 'calculated' : 'independent'}. Go to ${isU ? 'result' : 'control'}.`}
           aria-describedby={`tip-${id}`}
           onClick={() => click(id)}
         >
           <span className="eq-sym">{id}</span>
-          <span className="eq-val">{show(id)}</span>
+          <span className="eq-val">{valueText}</span>
         </button>
         <span role="tooltip" id={`tip-${id}`} className={`tip${pinned === id ? ' pinned' : ''}`}>
           <b>{VARS[id].name} ({id})</b>
-          <span>Current value: {show(id)}</span>
+          <span>Current value: {valueText}{modeLabel ? ` (${modeLabel})` : ''}</span>
           {isU ? (
             <>
               <span>Status: Calculated (unknown)</span>
@@ -46,8 +50,8 @@ export function EquationDisplay({ unknown, values, ranges, result, onNavigate }:
             </>
           ) : (
             <>
-              <span>Minimum: {formatValue(r.min, id)}</span>
-              <span>Maximum: {formatValue(r.max, id)}</span>
+              <span>Minimum: {formatValue(r.min, id, mode, baseline)}</span>
+              <span>Maximum: {formatValue(r.max, id, mode, baseline)}</span>
               <span>Status: Independent variable</span>
             </>
           )}
@@ -58,13 +62,16 @@ export function EquationDisplay({ unknown, values, ranges, result, onNavigate }:
 
   const [a, b, c, d] = VAR_IDS;
   return (
-    <section aria-label="Main equation" className="eq">
+    <section aria-label="Main equation" className={`eq${mode === 'percentage' ? ' eq-pct' : ''}`}>
       <div className="eq-row" role="group" aria-label="M times V equals P times Y">
         {term(a)}<span className="op">×</span>{term(b)}<span className="op">=</span>{term(c)}<span className="op">×</span>{term(d)}
       </div>
       <p className="eq-num" aria-live="polite">
         {show('M')} × {show('V')} = {show('P')} × {show('Y')}
       </p>
+      {mode === 'percentage' && (
+        <p className="eq-note">Values shown are percentage change from the reference period (baseline).</p>
+      )}
     </section>
   );
 }

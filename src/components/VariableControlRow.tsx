@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { VARS, type Range, type VarId } from '../types/economicVariables';
 import { formatValue, rawValue } from '../engine/formatting';
 import { parseNumeric, validateRange, validateValue } from '../engine/validation';
+import type { OutputMode } from '../engine/transform';
 
 interface FieldProps {
   label: string; value: number; validate: (n: number) => string | null;
@@ -39,9 +40,10 @@ function NumberField({ label, value, validate, onCommit, onError, id, invalid, c
 interface Props {
   id: VarId; value: number; range: Range; flash: boolean;
   onValue: (n: number) => void; onMin: (n: number) => void; onMax: (n: number) => void;
+  mode: OutputMode; baseline: Record<VarId, number>;
 }
 
-export function VariableControlRow({ id, value, range, flash, onValue, onMin, onMax }: Props) {
+export function VariableControlRow({ id, value, range, flash, mode, baseline, onValue, onMin, onMax }: Props) {
   const meta = VARS[id];
   const [errors, setErrors] = useState<{ min?: string; max?: string; value?: string }>({});
   const set = (k: 'min' | 'max' | 'value') => (m: string | null) => setErrors((e) => ({ ...e, [k]: m ?? undefined }));
@@ -67,7 +69,7 @@ export function VariableControlRow({ id, value, range, flash, onValue, onMin, on
       <input
         id={`slider-${id}`} type="range" className="slider" min={range.min} max={range.max} step="any"
         value={value} style={{ ['--pct' as string]: `${Math.min(100, Math.max(0, pct))}%` }}
-        aria-label={`${meta.name} (${id})`} aria-valuetext={formatValue(value, id)}
+        aria-label={`${meta.name} (${id})`} aria-valuetext={formatValue(value, id, mode, baseline)}
         onChange={(e) => onValue(Number(e.target.value))}
       />
       <div className="row-ends"><span>{formatValue(range.min, id)}</span><span>{formatValue(range.max, id)}</span></div>
