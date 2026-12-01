@@ -7,4 +7,7 @@ export default defineConfig({
   plugins: [react(), ...(process.env.SINGLE ? [viteSingleFile()] : [])],
   base: './',
   test: { environment: 'jsdom', globals: true, include: ['src/tests/**/*.test.{ts,tsx}'] },
+  build: {
+    outDir: 'docs',
+  },
 });
