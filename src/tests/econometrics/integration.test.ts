@@ -36,8 +36,8 @@ describe('integration — import → model pipeline', () => {
       x += 20 + 100 * randn(rng);
       xrate.push(x);
     }
-    const cpiObs = dates.map((d, i) => ({ date: d, value: cpi[i] }));
-    const xrateObs = dates.map((d, i) => ({ date: d, value: xrate[i] }));
+    const cpiObs = dates.map((d, i) => ({ date: d, value: cpi[i], kind: 'gregorian' as const }));
+    const xrateObs = dates.map((d, i) => ({ date: d, value: xrate[i], kind: 'gregorian' as const }));
 
     const cpiMeta = buildMetadata('cpi', 'CPI', 'monthly', 'gregorian', cpiObs);
     const xrateMeta = buildMetadata('xrate', 'Exchange rate', 'monthly', 'gregorian', xrateObs);
