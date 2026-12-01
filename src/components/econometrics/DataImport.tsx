@@ -1,0 +1,105 @@
+import { useState } from 'react';
+import { normalizeObservations, buildMetadata, validateObservations } from '../../engine/econometrics/data/validation';
+import { buildAlignedSeries } from '../../engine/econometrics/data/schema';
+import { buildDataset } from '../../engine/econometrics/data/schema';
+import { detectFrequency, parseDate } from '../../engine/econometrics/data/calendar';
+import type { AlignedSeries, Dataset, Frequency, DateKind, Observation } from '../../types/econometrics/data';
+
+interface Props {
+  onImport: (dataset: ReturnType<typeof buildDataset>) => void;
+}
+
+export function DataImport({ onImport }: Props) {
+  const [csv, setCsv] = useState('');
+  const [preview, setPreview] = useState<string[][] | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [frequency, setFrequency] = useState<Frequency>('monthly');
+  const [kind, setKind] = useState<DateKind>('gregorian');
+
+  const parseCsv = (text: string): string[][] => {
+    const lines = text.trim().split(/\r?\n/).filter(l => l.length > 0);
+    return lines.map(l => l.split(',').map(c => c.trim()));
+  };
+
+  const handleParse = () => {
+    setErrors([]);
+    try {
+      const rows = parseCsv(csv);
+      if (rows.length < 2) { setErrors(['CSV needs a header row and at least one data row.']); setPreview(null); return; }
+      setPreview(rows.slice(0, 11));
+    } catch (e) {
+      setErrors([`Parse error: ${e instanceof Error ? e.message : String(e)}`]);
+      setPreview(null);
+    }
+  };
+
+  const handleImport = () => {
+    setErrors([]);
+    try {
+      const rows = parseCsv(csv);
+      if (rows.length < 2) throw new Error('CSV needs a header row and at least one data row.');
+      const header = rows[0];
+      const dateCol = 0;
+      // Every other column is a numeric variable.
+      const series = new Map<string, AlignedSeries>();
+      for (let c = 1; c < header.length; c++) {
+        const variableId = header[c] || `V${c}`;
+        const raw: { date: string; value: number | null | string }[] = [];
+        for (let r = 1; r < rows.length; r++) {
+          raw.push({ date: rows[r][dateCol] ?? '', value: rows[r][c] ?? '' });
+        }
+        const obs = normalizeObservations(raw, kind);
+        const valProb = validateObservations(obs, frequency, kind);
+        if (!valProb.valid) {
+          setErrors(valProb.problems.map(p => `[${variableId}] ${p.message}`).slice(0, 10));
+          return;
+        }
+        const detFreq = detectFrequency(obs.map(o => o.date));
+        const meta = buildMetadata(variableId, variableId, detFreq, kind, obs, 'User CSV import');
+        series.set(variableId, buildAlignedSeries(variableId, obs, meta));
+      }
+      if (series.size === 0) throw new Error('No numeric variable columns found.');
+      const dataset = buildDataset('imported-1', 'Imported dataset', series);
+      onImport(dataset);
+    } catch (e) {
+      setErrors([`Import error: ${e instanceof Error ? e.message : String(e)}`]);
+    }
+  };
+
+  return (
+    <section className="econ-card">
+      <h2>Data Management — CSV Import</h2>
+      <p>Import a CSV with a date column (first) followed by numeric variable columns. Gregorian (YYYY-MM-DD) or Jalali (jYYYY/MM/DD) dates are supported.</p>
+      <textarea
+        className="csv-area"
+        value={csv}
+        onChange={e => setCsv(e.target.value)}
+        placeholder="date,cpi,m2,exchange_rate\n2020-01-01,100,2500,135000\n2020-02-01,102,2580,137000"
+        rows={8}
+      />
+      <div className="row">
+        <label>Frequency <select value={frequency} onChange={e => setFrequency(e.target.value as Frequency)}><option>monthly</option><option>quarterly</option><option>annual</option></select></label>
+        <label>Calendar <select value={kind} onChange={e => setKind(e.target.value as DateKind)}><option>gregorian</option><option>jalali</option></select></label>
+        <button className="btn" onClick={handleParse}>Preview</button>
+        <button className="btn btn-primary" onClick={handleImport}>Import dataset</button>
+      </div>
+      {errors.length > 0 && (
+        <div className="errors">{errors.map(e => <div key={e}>• {e}</div>)}</div>
+      )}
+      {preview && (
+        <div className="preview">
+          <table>
+            <thead>
+              <tr>{preview[0].map(h => <th key={h}>{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {preview.slice(1).map((r, ri) => (
+                <tr key={ri}>{r.map((c, ci) => <td key={ci}>{c}</td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}

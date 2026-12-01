@@ -1,0 +1,223 @@
+/**
+ * Forecast evaluation framework.
+ *
+ * Rolling-origin evaluation: at each origin, only data available up to that
+ * point is used to estimate the model and generate forecasts; future data
+ * is never used in estimation, feature transformation, or preprocessing.
+ */
+
+export interface AccuracyMetrics {
+  mae: number | null;
+  rmse: number | null;
+  mase: number | null;
+  smape: number | null;
+  directionalAccuracy: number | null;
+}
+
+export interface ProbabilisticMetrics {
+  intervalCoverage: number | null; // share of actuals inside the interval
+  intervalWidth: number | null;    // average interval width
+  crps: number | null;             // not implemented (null) unless provided
+}
+
+export interface EvaluationResult {
+  horizons: number[];
+  byHorizon: Map<number, { metrics: AccuracyMetrics; prob: ProbabilisticMetrics; n: number }>;
+  overall: AccuracyMetrics;
+}
+
+/** Mean Absolute Error. */
+export function mae(actual: number[], pred: number[]): number | null {
+  const n = Math.min(actual.length, pred.length);
+  if (n === 0) return null;
+  let s = 0;
+  for (let i = 0; i < n; i++) {
+    if (!Number.isFinite(actual[i]) || !Number.isFinite(pred[i])) continue;
+    s += Math.abs(actual[i] - pred[i]);
+  }
+  return s / n;
+}
+
+/** Root Mean Squared Error. */
+export function rmse(actual: number[], pred: number[]): number | null {
+  const n = Math.min(actual.length, pred.length);
+  if (n === 0) return null;
+  let s = 0;
+  for (let i = 0; i < n; i++) {
+    if (!Number.isFinite(actual[i]) || !Number.isFinite(pred[i])) continue;
+    s += (actual[i] - pred[i]) ** 2;
+  }
+  return Math.sqrt(s / n);
+}
+
+/** Mean Absolute Scaled Error. In-sample MAE of naive forecast as denominator. */
+export function mase(actual: number[], pred: number[], insample: number[]): number | null {
+  const n = Math.min(actual.length, pred.length);
+  if (n === 0 || insample.length < 2) return null;
+  let num = 0;
+  for (let i = 0; i < n; i++) {
+    if (!Number.isFinite(actual[i]) || !Number.isFinite(pred[i])) continue;
+    num += Math.abs(actual[i] - pred[i]);
+  }
+  // In-sample scaling denominator: mean |y_t - y_{t-1}|.
+  let den = 0;
+  for (let i = 1; i < insample.length; i++) {
+    if (!Number.isFinite(insample[i]) || !Number.isFinite(insample[i - 1])) continue;
+    den += Math.abs(insample[i] - insample[i - 1]);
+  }
+  den /= Math.max(insample.length - 1, 1);
+  if (den <= 0) return null;
+  return num / (n * den);
+}
+
+/** Symmetric MAPE. Guards against zero/near-zero actuals. */
+export function smape(actual: number[], pred: number[]): number | null {
+  const n = Math.min(actual.length, pred.length);
+  if (n === 0) return null;
+  let s = 0;
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    const a = actual[i], p = pred[i];
+    if (!Number.isFinite(a) || !Number.isFinite(p)) continue;
+    const denom = (Math.abs(a) + Math.abs(p)) / 2;
+    if (denom <= 0) continue;
+    s += Math.abs(a - p) / denom;
+    count++;
+  }
+  if (count === 0) return null;
+  return (100 * s) / count;
+}
+
+/** Directional accuracy: share of correct sign predictions. */
+export function directionalAccuracy(actual: number[], pred: number[]): number | null {
+  const n = Math.min(actual.length, pred.length);
+  if (n === 0) return null;
+  let correct = 0, count = 0;
+  for (let i = 1; i < n; i++) {
+    const aDir = Math.sign(actual[i] - actual[i - 1]);
+    const pDir = Math.sign(pred[i] - pred[i - 1]);
+    if (!Number.isFinite(actual[i]) || !Number.isFinite(pred[i]) ||
+        !Number.isFinite(actual[i - 1]) || !Number.isFinite(pred[i - 1])) continue;
+    if (aDir === 0 || pDir === 0) continue;
+    count++;
+    if (aDir === pDir) correct++;
+  }
+  if (count === 0) return null;
+  return correct / count;
+}
+
+/** Interval coverage: share of actuals within [lower, upper]. */
+export function intervalCoverage(actual: number[], lower: number[], upper: number[]): number | null {
+  const n = Math.min(actual.length, lower.length, upper.length);
+  if (n === 0) return null;
+  let inside = 0, count = 0;
+  for (let i = 0; i < n; i++) {
+    const a = actual[i], l = lower[i], u = upper[i];
+    if (!Number.isFinite(a) || !Number.isFinite(l) || !Number.isFinite(u)) continue;
+    count++;
+    if (a >= l && a <= u) inside++;
+  }
+  if (count === 0) return null;
+  return inside / count;
+}
+
+/** Average interval width. */
+export function intervalWidth(lower: number[], upper: number[]): number | null {
+  const n = Math.min(lower.length, upper.length);
+  if (n === 0) return null;
+  let s = 0, count = 0;
+  for (let i = 0; i < n; i++) {
+    const l = lower[i], u = upper[i];
+    if (!Number.isFinite(l) || !Number.isFinite(u)) continue;
+    s += u - l;
+    count++;
+  }
+  if (count === 0) return null;
+  return s / count;
+}
+
+export interface RollingOriginOptions {
+  horizons: number[];
+  /** First origin index (inclusive). Must leave enough data to estimate. */
+  originStart: number;
+  /** Last origin index (inclusive). */
+  originEnd: number;
+  /** In-sample series used for MASE scaling (defaults to the full series). */
+  insample?: number[];
+}
+
+/**
+ * Generic rolling-origin evaluation.
+ *
+ * `fitAndForecast(trainY, trainX, horizon)` returns { forecast: number[],
+ * lowerBound?: number[], upperBound?: number[] } for `trainY` extended by
+ * `horizon` steps, or null if the model cannot produce a forecast.
+ *
+ * The callback receives only data up to the origin; it must not peek ahead.
+ */
+export interface ForecastFn {
+  (trainY: number[][], trainX: number[][], horizon: number): {
+    forecast: number[]; lowerBound?: number[] | null; upperBound?: number[] | null;
+  } | null;
+}
+
+export function rollingOriginEvaluation(
+  Y: number[][],          // T x nEq (evaluate first equation)
+  X: number[][],          // T x K
+  fitAndForecast: ForecastFn,
+  options: RollingOriginOptions,
+): EvaluationResult {
+  const { horizons, originStart, originEnd, insample } = options;
+  const T = Y.length;
+  const scaleSeries = insample ?? Y.map(r => r[0]);
+
+  const byHorizon = new Map<number, { metrics: AccuracyMetrics; prob: ProbabilisticMetrics; n: number }>();
+  const allErrors: number[] = [];
+  const allScaledErrors: number[] = [];
+
+  for (const h of horizons) {
+    const actuals: number[] = [];
+    const preds: number[] = [];
+    const lowers: number[] = [];
+    const uppers: number[] = [];
+    for (let origin = originStart; origin <= originEnd; origin++) {
+      if (origin + h > T - 1) continue;
+      const trainY = Y.slice(0, origin + 1);
+      const trainX = X.slice(0, origin + 1);
+      const res = fitAndForecast(trainY, trainX, h);
+      if (!res) continue;
+      const actual = Y[origin + h][0];
+      const pred = res.forecast[0];
+      if (!Number.isFinite(actual) || !Number.isFinite(pred)) continue;
+      actuals.push(actual);
+      preds.push(pred);
+      lowers.push(res.lowerBound ? res.lowerBound[0] : NaN);
+      uppers.push(res.upperBound ? res.upperBound[0] : NaN);
+    }
+    const metrics: AccuracyMetrics = {
+      mae: mae(actuals, preds),
+      rmse: rmse(actuals, preds),
+      mase: mase(actuals, preds, scaleSeries),
+      smape: smape(actuals, preds),
+      directionalAccuracy: directionalAccuracy(actuals, preds),
+    };
+    const prob: ProbabilisticMetrics = {
+      intervalCoverage: intervalCoverage(actuals, lowers, uppers),
+      intervalWidth: intervalWidth(lowers, uppers),
+      crps: null,
+    };
+    byHorizon.set(h, { metrics, prob, n: actuals.length });
+    for (let i = 0; i < actuals.length; i++) allErrors.push(Math.abs(actuals[i] - preds[i]));
+  }
+
+  const overallMae = allErrors.length ? allErrors.reduce((a, b) => a + b, 0) / allErrors.length : null;
+  const overall: AccuracyMetrics = {
+    mae: overallMae,
+    rmse: null,
+    mase: null,
+    smape: null,
+    directionalAccuracy: null,
+  };
+
+  return { horizons, byHorizon, overall };
+}
