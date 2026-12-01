@@ -1,19 +1,24 @@
 import type { Range, Values, VarId } from '../types/economicVariables';
 import { computeModel } from '../engine/calculations';
 import { clamp, validateRange } from '../engine/validation';
+import { DEFAULT_MODE, type OutputMode } from '../engine/transform';
+import { DEFAULT_BASELINE } from '../engine/transform';
 
 export interface ModelState {
   unknown: VarId;
   /** Last valid value per variable. The unknown's entry is its last valid value, not the live result. */
   values: Values;
   ranges: Record<VarId, Range>;
+  /** Single source of truth for the selected output mode. */
+  outputMode: OutputMode;
 }
 
 export type Action =
   | { type: 'setUnknown'; id: VarId }
   | { type: 'setValue'; id: VarId; value: number }
   | { type: 'setMin'; id: VarId; value: number }
-  | { type: 'setMax'; id: VarId; value: number };
+  | { type: 'setMax'; id: VarId; value: number }
+  | { type: 'setOutputMode'; mode: OutputMode };
 
 /** Demonstration defaults: 1500 × 2.5 = 3 × 1250. */
 export const initialState: ModelState = {
@@ -25,6 +30,7 @@ export const initialState: ModelState = {
     P: { min: 0.5, max: 10 },
     Y: { min: 500, max: 3000 },
   },
+  outputMode: DEFAULT_MODE,
 };
 
 export function reducer(state: ModelState, action: Action): ModelState {
@@ -51,6 +57,9 @@ export function reducer(state: ModelState, action: Action): ModelState {
         ranges: { ...state.ranges, [action.id]: next },
         values: { ...state.values, [action.id]: clamp(state.values[action.id], next) },
       };
+    }
+    case 'setOutputMode': {
+      return { ...state, outputMode: action.mode };
     }
   }
 }

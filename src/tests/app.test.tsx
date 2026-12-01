@@ -10,13 +10,16 @@ afterEach(cleanup);
 const rows = () => document.querySelectorAll('.rows .row');
 const eqNum = () => document.querySelector('.eq-num')!.textContent;
 const input = (id: string) => document.getElementById(id) as HTMLInputElement;
-const pick = (v: string) => fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${v}`) }));
+const pick = (v: string) => {
+  const group = screen.getByRole('radiogroup', { name: /Solve for/ });
+  fireEvent.click(within(group).getByRole('radio', { name: new RegExp(`^${v}`) }));
+};
 
 describe('App', () => {
   it('starts with P unknown, three rows, correct equation', () => {
     render(<App />);
     expect(rows()).toHaveLength(3);
-    expect(eqNum()).toBe('1,500 × 2.5 = 3 × 1,250');
+    expect(eqNum()).toBe('$1.5K × 2.5 = 3 × 1,250');
     expect(document.getElementById('row-P')).toBeNull();
   });
 
@@ -25,15 +28,15 @@ describe('App', () => {
     fireEvent.change(input('min-M'), { target: { value: '1000' } });
     fireEvent.change(input('max-M'), { target: { value: '2000' } });
     fireEvent.change(document.getElementById('slider-M')!, { target: { value: '2000' } });
-    expect(eqNum()).toBe('2,000 × 2.5 = 4 × 1,250');
+    expect(eqNum()).toBe('$2K × 2.5 = 4 × 1,250');
     fireEvent.change(input('val-V'), { target: { value: '5' } });
     fireEvent.change(input('val-Y'), { target: { value: '1000' } });
-    expect(eqNum()).toBe('2,000 × 5 = 10 × 1,000');
+    expect(eqNum()).toBe('$2K × 5 = 10 × 1,000');
 
     pick('M');
     expect(rows()).toHaveLength(3);
     expect(document.getElementById('row-M')).toBeNull();
-    expect(eqNum()).toBe('2,000 × 5 = 10 × 1,000');
+    expect(eqNum()).toBe('$2K × 5 = 10 × 1,000');
     expect(input('val-P').value).toBe('10');
 
     pick('P'); // M's range survived the round trip
@@ -64,7 +67,7 @@ describe('App', () => {
   it('tooltip content and click navigation for independent and unknown variables', () => {
     render(<App />);
     const tipM = document.getElementById('tip-M')!;
-    expect(tipM.textContent).toMatch(/Minimum: 500/);
+    expect(tipM.textContent).toMatch(/Minimum: \$500/);
     expect(tipM.textContent).toMatch(/Independent variable/);
     expect(document.getElementById('tip-P')!.textContent).toMatch(/P = \(M × V\) ÷ Y/);
 
@@ -82,5 +85,51 @@ describe('App', () => {
       expect(rows()).toHaveLength(3);
       expect(within(document.getElementById('result')!).getByText(/identity balances/)).toBeTruthy();
     }
+  });
+
+  describe('output mode', () => {
+    const clickMode = (label: string) => {
+      const group = screen.getByRole('radiogroup', { name: /Output mode/ });
+      fireEvent.click(within(group).getByRole('radio', { name: new RegExp(`^${label}$`) }));
+    };
+
+    it('defaults to absolute numeric mode', () => {
+      render(<App />);
+      expect(screen.getByRole('radio', { name: /^Absolute Numbers$/ }).getAttribute('aria-checked')).toBe('true');
+      expect(screen.getByRole('radio', { name: /^Percentage Changes$/ }).getAttribute('aria-checked')).toBe('false');
+      expect(eqNum()).toBe('$1.5K × 2.5 = 3 × 1,250');
+    });
+
+    it('switches all outputs to percentage change from baseline and back', () => {
+      render(<App />);
+      // Move M away from its baseline so the percentage is non-zero.
+      fireEvent.change(input('val-M'), { target: { value: '3000' } });
+      expect(eqNum()).toBe('$3K × 2.5 = 6 × 1,250');
+
+      clickMode('Percentage Changes');
+      expect(screen.getByRole('radio', { name: /^Percentage Changes$/ }).getAttribute('aria-checked')).toBe('true');
+      // M: 3000 vs baseline 1500 → +100%. P: 6 vs baseline 3 → +100%. V and Y unchanged → +0%.
+      expect(eqNum()).toBe('+100.00% × +0.00% = +100.00% × +0.00%');
+
+      clickMode('Absolute Numbers');
+      expect(eqNum()).toBe('$3K × 2.5 = 6 × 1,250');
+    });
+
+    it('keeps the selected mode while switching the unknown', () => {
+      render(<App />);
+      clickMode('Percentage Changes');
+      expect(eqNum()).toBe('+0.00% × +0.00% = +0.00% × +0.00%');
+      pick('M');
+      expect(document.getElementById('result')!.textContent).toMatch(/%/);
+    });
+
+    it('shows no percentage sign in absolute mode and percentage signs in percentage mode', () => {
+      render(<App />);
+      expect(eqNum()).not.toContain('%');
+      clickMode('Percentage Changes');
+      expect(eqNum()).toContain('%');
+      clickMode('Absolute Numbers');
+      expect(eqNum()).not.toContain('%');
+    });
   });
 });

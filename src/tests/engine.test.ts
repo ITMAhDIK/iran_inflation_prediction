@@ -57,8 +57,8 @@ describe('validation & formatting', () => {
   });
   it('formats without float artifacts', () => {
     expect(formatValue(0.1 + 0.2, 'V')).toBe('0.3');
-    expect(formatValue(1500, 'M')).toBe('1,500');
-    expect(formatValue(1e15, 'M')).toBe('1.000e+15');
+    expect(formatValue(1500, 'M')).toBe('$1.5K');
+    expect(formatValue(1e15, 'M')).toBe('$1Q');
   });
 });
 
