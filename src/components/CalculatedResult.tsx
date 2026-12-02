@@ -1,6 +1,6 @@
 import { VARS, type Values, type VarId } from '../types/economicVariables';
-import { formatPct, formatValue } from '../engine/formatting';
-import { pctChange } from '../engine/transform';
+import { formatValue } from '../engine/formatting';
+import { formatPct, pctChange } from '../engine/transform';
 import { FORMULAS, identityGap, rearrangement, type SolveResult } from '../engine/quantityTheory';
 import type { OutputMode } from '../engine/transform';
 
