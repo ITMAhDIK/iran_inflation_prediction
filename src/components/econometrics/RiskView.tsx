@@ -94,9 +94,13 @@ export function RiskView({ dataset, mode: _mode }: Props) {
         if (dependent.frequency !== 'monthly' || exchange.frequency !== 'monthly') {
           throw new Error('Automatic NARDL risk estimation requires monthly series.');
         }
+        if (regimeSeriesId === exchangeRateSeriesId) {
+          throw new Error('Inflation and exchange-rate series must be different.');
+        }
+        const dependentByDate = new Map(dependent.dates.map((date, index) => [date, dependent.values[index]]));
         const exchangeByDate = new Map(exchange.dates.map((date, index) => [date, exchange.values[index]]));
         const commonDates = dependent.dates.filter(date => exchangeByDate.has(date));
-        const alignedY = commonDates.map(date => dependent.values[dependent.dates.indexOf(date)]);
+        const alignedY = commonDates.map(date => dependentByDate.get(date) ?? null);
         const alignedX = commonDates.map(date => exchangeByDate.get(date) ?? null);
         if (commonDates.length < 30 || alignedY.some(v => v == null || !Number.isFinite(v)) ||
             alignedX.some(v => v == null || !Number.isFinite(v))) {
