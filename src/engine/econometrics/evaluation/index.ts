@@ -146,7 +146,7 @@ export interface RollingOriginOptions {
   originStart: number;
   /** Last origin index (inclusive). */
   originEnd: number;
-  /** In-sample series used for MASE scaling (defaults to the full series). */
+  /** Deprecated compatibility field; MASE is scaled using each origin's training data. */
   insample?: number[];
 }
 
@@ -171,14 +171,13 @@ export function rollingOriginEvaluation(
   fitAndForecast: ForecastFn,
   options: RollingOriginOptions,
 ): EvaluationResult {
-  const { horizons, originStart, originEnd, insample } = options;
+  const { horizons, originStart, originEnd } = options;
   const T = Y.length;
   // `insample` is retained for API compatibility, but rolling-origin
   // MASE must use each origin's training sample to avoid future leakage.
 
   const byHorizon = new Map<number, { metrics: AccuracyMetrics; prob: ProbabilisticMetrics; n: number }>();
   const allErrors: number[] = [];
-  const allScaledErrors: number[] = [];
 
   for (const h of horizons) {
     const actuals: number[] = [];
