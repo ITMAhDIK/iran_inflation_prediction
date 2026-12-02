@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { normalizeObservations, buildMetadata, validateObservations } from '../../engine/econometrics/data/validation';
 import { buildAlignedSeries } from '../../engine/econometrics/data/schema';
 import { buildDataset } from '../../engine/econometrics/data/schema';
-import { parseDate } from '../../engine/econometrics/data/calendar';
-import type { AlignedSeries, Dataset, Frequency, DateKind, Observation } from '../../types/econometrics/data';
+import type { AlignedSeries, Dataset, Frequency, DateKind } from '../../types/econometrics/data';
 
 interface Props {
   onImport: (dataset: ReturnType<typeof buildDataset>) => void;
@@ -103,6 +102,24 @@ export function DataImport({ onImport }: Props) {
     <section className="econ-card">
       <h2>Data Management — CSV Import</h2>
       <p>Import a CSV with a date column first, followed by numeric variable columns. Quoted commas, escaped quotes and quoted multiline fields are supported. Gregorian (YYYY-MM-DD) or Jalali (jYYYY/MM/DD) dates are supported.</p>
+      <label className="file-input">Load CSV file
+        <input
+          type="file"
+          accept=".csv,text/csv"
+          onChange={async e => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            try {
+              const contents = await file.text();
+              setCsv(contents);
+              setPreview(null);
+              setErrors([]);
+            } catch (error) {
+              setErrors([`Could not read CSV file: ${error instanceof Error ? error.message : String(error)}`]);
+            }
+          }}
+        />
+      </label>
       <textarea
         className="csv-area"
         value={csv}
