@@ -10,13 +10,13 @@
 - Implemented as MS-ARX (Hamilton filter MLE, Nelder-Mead optimization). MS-VAR is not included.
 - Regime identification depends on sample size and separation between regimes; weak regimes may be degenerate.
 - The current UI estimates and forecasts a two-regime MS-AR(1) without exogenous regressors; the engine supports MS-ARX inputs.
-- Forecasts propagate filtered regime probabilities through the transition matrix and use a recursive probability-weighted conditional mean. This is a mixture approximation, not exact integration over all regime paths; predictive intervals are withheld.
+- Forecasts propagate filtered regime probabilities through the transition matrix and use a recursive probability-weighted conditional mean. This is a mixture approximation, not exact integration over all regime paths; predictive intervals are withheld. Regimes with non-stationary AR(1) coefficients are rejected for recursive forecasting.
 - The UI withholds estimates when the optimizer has not converged; an identified finite likelihood alone is not treated as a successful fit.
 - Transition matrix uses logistic-transformed diagonal probabilities (rows sum to one); for more than two regimes, off-diagonal mass is distributed evenly.
 
 ## NARDL
 - Estimated by OLS on the asymmetric ECM. The current UI and forecast adapter use p=1, q=1 with a deterministic intercept; users cannot yet select lag orders or deterministic terms.
-- NARDL forecasts use the fitted ECM recursion and observed lag buffers. Unless a future x path is supplied programmatically, x is held at its last observed level.
+- NARDL forecasts use the fitted ECM recursion and observed lag buffers. The default p=1 recursion is checked with the second-order Jury stability conditions. Unless a future x path is supplied programmatically, x is held at its last observed level.
 - Cointegrated levels regressors can be near-collinear; exact Pesaran bounds critical values are not implemented, so bounds-test inference is unavailable rather than reported as a calibrated result.
 - Long-run multipliers are reported only when the error-correction coefficient satisfies the stability condition (rho < 0).
 - Dynamic multipliers are conditional deviations from the no-shock baseline; deterministic intercept effects cancel and lagged input shocks are indexed explicitly.
