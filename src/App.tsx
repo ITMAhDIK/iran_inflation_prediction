@@ -57,3 +57,5 @@ export default function App() {
     </>
   );
 }
+
+// Production Pages bundle is rebuilt by the build-pages-assets workflow.
