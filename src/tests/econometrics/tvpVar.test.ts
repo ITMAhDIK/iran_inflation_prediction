@@ -40,7 +40,9 @@ describe('TVP-VAR-SV — synthetic time-varying coefficients', () => {
     const Y = y.map(v => [v]);
 
     const res = tvpVarEstimate(Y, X, { nEq: 1, lags: 1, nBurn: 100, nKeep: 40, seed: 123 });
-    expect(res.converged).toBe(true);
+    expect(res.converged).toBe(false); // convergence is not certified without multi-chain diagnostics
+    expect(res.warnings.some(w => w.includes('R-hat/ESS'))).toBe(true);
+    expect(Number.isNaN(res.logPredictiveLikelihood)).toBe(true);
     expect(res.nDraws).toBeGreaterThan(0);
     // Coefficients should vary over time (not constant).
     const first = res.coefficients.posteriorMean[0][0];
