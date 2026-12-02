@@ -128,7 +128,7 @@ export function RiskView({ dataset, mode: _mode }: Props) {
         ...warnings.map(w => `Warning: ${w}`),
         ...res.warnings.map(w => `Warning: ${w}`),
       ];
-      setResult(lines.join('\\n'));
+      setResult(lines.join('\n'));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
