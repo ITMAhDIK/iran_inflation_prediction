@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { AlignedSeries, Dataset, Frequency } from '../../types/econometrics/data';
-import { forecastMarkov, forecastNardl, evaluateMarkovRolling, evaluateNardlRolling } from '../../engine/econometrics/forecasting/adapters';
+import { forecastMarkov, forecastNardl, evaluateMarkovRolling, evaluateNardlRolling, evaluateBenchmarksRolling } from '../../engine/econometrics/forecasting/adapters';
 import type { ForecastResult } from '../../engine/econometrics/forecasting/common';
 import type { EvaluationResult } from '../../engine/econometrics/evaluation';
 
@@ -41,21 +41,27 @@ function forecastText(result: ForecastResult): string {
   return lines.join('\n');
 }
 
-function evaluationText(result: EvaluationResult): string {
-  const header = 'Horizon | N | MAE | RMSE | MASE | sMAPE (%) | Direction';
-  const rows = result.horizons.map(h => {
+function evaluationText(result: EvaluationResult, modelLabel: string, benchmarks: ReturnType<typeof evaluateBenchmarksRolling>): string {
+  const header = 'Model | Horizon | N | MAE | RMSE | MASE | sMAPE (%) | Direction';
+  const rows: string[] = [];
+  for (const h of result.horizons) {
     const item = result.byHorizon.get(h);
-    if (!item) return `H+${h} | 0 | — | — | — | — | —`;
-    const m = item.metrics;
-    return `H+${h} | ${item.n} | ${fmt(m.mae)} | ${fmt(m.rmse)} | ${fmt(m.mase)} | ${fmt(m.smape, 2)} | ${m.directionalAccuracy == null ? '—' : fmt(m.directionalAccuracy * 100, 1) + '%'}`;
-  });
+    const m = item?.metrics;
+    rows.push(`${modelLabel} | H+${h} | ${item?.n ?? 0} | ${fmt(m?.mae)} | ${fmt(m?.rmse)} | ${fmt(m?.mase)} | ${fmt(m?.smape, 2)} | ${m?.directionalAccuracy == null ? '—' : fmt(m.directionalAccuracy * 100, 1) + '%'}`);
+    for (const benchmark of benchmarks) {
+      const b = benchmark.result.byHorizon.get(h);
+      const bm = b?.metrics;
+      rows.push(`${benchmark.label} | H+${h} | ${b?.n ?? 0} | ${fmt(bm?.mae)} | ${fmt(bm?.rmse)} | ${fmt(bm?.mase)} | ${fmt(bm?.smape, 2)} | ${bm?.directionalAccuracy == null ? '—' : fmt(bm.directionalAccuracy * 100, 1) + '%'}`);
+    }
+  }
   return [
-    'ارزیابی Rolling-Origin (هر بار تخمین فقط با داده‌های تا مبدأ):',
+    'ارزیابی Rolling-Origin؛ همه‌ی مدل‌ها در هر مبدأ فقط داده‌های گذشته را می‌بینند:',
     header,
     ...rows,
     '',
-    `MAE کل: ${fmt(result.overall.mae)} | RMSE کل: ${fmt(result.overall.rmse)} | sMAPE کل: ${fmt(result.overall.smape, 2)}`,
-    'MASE میانگین‌گیری‌شده از مقیاس درون‌نمونه‌ای هر مبدأ محاسبه شده است. Direction برای هر پیش‌بینی نسبت به مقدار مشاهده‌شده در مبدأ همان پیش‌بینی سنجیده می‌شود.',
+    `مدل ${modelLabel} — MAE کل: ${fmt(result.overall.mae)} | RMSE کل: ${fmt(result.overall.rmse)} | sMAPE کل: ${fmt(result.overall.smape, 2)}`,
+    'Benchmarkها: Naive آخرین مقدار، Drift با میانگین تغییرات گذشته، Historical Mean و AR(1) با عرض از مبدأ. هر Benchmark در هر مبدأ فقط با داده‌های آموزشی همان مبدأ محاسبه می‌شود.',
+    'MASE برای هر پیش‌بینی با مقیاس naive درون‌نمونه‌ای همان مبدأ محاسبه و سپس میانگین گرفته می‌شود. Direction نسبت به مقدار واقعی در مبدأ سنجیده می‌شود.',
     'بازه‌ی پیش‌بینی و CRPS گزارش نشده‌اند؛ عدم‌قطعیت پیش‌بینی هنوز به‌طور کامل مدل‌سازی نشده است.',
   ].join('\n');
 }
@@ -97,7 +103,8 @@ export function ForecastEvaluation({ dataset }: Props) {
         const evaluated = model === 'markov'
           ? evaluateMarkovRolling(y, horizons, originStart, originEnd, 500)
           : evaluateNardlRolling(y, aligned.columns[1], horizons, originStart, originEnd);
-        setEvaluation(evaluationText(evaluated));
+        const benchmarks = evaluateBenchmarksRolling(y, horizons, originStart, originEnd);
+        setEvaluation(evaluationText(evaluated, model === 'markov' ? 'Markov-Switching AR(1)' : 'NARDL(1,1)', benchmarks));
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
