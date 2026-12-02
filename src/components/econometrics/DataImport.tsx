@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { normalizeObservations, buildMetadata, validateObservations } from '../../engine/econometrics/data/validation';
 import { buildAlignedSeries } from '../../engine/econometrics/data/schema';
 import { buildDataset } from '../../engine/econometrics/data/schema';
+import { parseCsv } from '../../engine/econometrics/data/csv';
 import type { AlignedSeries, Dataset, Frequency, DateKind } from '../../types/econometrics/data';
 
 interface Props {
@@ -14,42 +15,6 @@ export function DataImport({ onImport }: Props) {
   const [errors, setErrors] = useState<string[]>([]);
   const [frequency, setFrequency] = useState<Frequency>('monthly');
   const [kind, setKind] = useState<DateKind>('gregorian');
-
-  const parseCsv = (input: string): string[][] => {
-    // RFC-4180-style parser: quoted commas, escaped quotes and embedded newlines.
-    const source = input.replace(/^\uFEFF/, '');
-    const rows: string[][] = [];
-    let row: string[] = [];
-    let field = '';
-    let quoted = false;
-    for (let i = 0; i < source.length; i++) {
-      const ch = source[i];
-      if (quoted) {
-        if (ch === '"') {
-          if (source[i + 1] === '"') { field += '"'; i++; }
-          else quoted = false;
-        } else field += ch;
-      } else if (ch === '"' && field.length === 0) {
-        quoted = true;
-      } else if (ch === ',') {
-        row.push(field.trim()); field = '';
-      } else if (ch === '\n' || ch === '\r') {
-        if (ch === '\r' && source[i + 1] === '\n') i++;
-        row.push(field.trim()); field = '';
-        if (row.some(cell => cell.length > 0)) rows.push(row);
-        row = [];
-      } else {
-        field += ch;
-      }
-    }
-    if (quoted) throw new Error('Unclosed quoted field in CSV.');
-    row.push(field.trim());
-    if (row.some(cell => cell.length > 0)) rows.push(row);
-    const width = rows[0]?.length ?? 0;
-    const malformed = rows.findIndex((r, i) => i > 0 && r.length !== width);
-    if (malformed >= 0) throw new Error(`Row ${malformed + 1} has ${rows[malformed].length} columns; expected ${width}.`);
-    return rows;
-  };
 
   const handleParse = () => {
     setErrors([]);
