@@ -43,6 +43,10 @@ export function ModelRunner({ dataset, mode }: Props) {
 
   const run = () => {
     setError(null); setResult(null);
+    if (model === 'tvpvar') {
+      setError('TVP-VAR-SV is not enabled for user-facing estimation yet: multi-chain convergence diagnostics and fully propagated predictive uncertainty are still missing.');
+      return;
+    }
     try {
       if (!depVar) throw new Error('Select a dependent variable.');
       const yRows = alignedCompleteRows(dataset, [depVar]);
@@ -125,13 +129,13 @@ export function ModelRunner({ dataset, mode }: Props) {
   return (
     <section className="econ-card">
       <h2>Econometric Models</h2>
-      <p>Estimation uses observations aligned by their actual dates. Missing values are not dropped because doing so would compress time. Coefficients and diagnostics retain their native units; the main calculator output mode does not turn them into percentages.</p>
+      <p>Estimation uses observations aligned by their actual dates. Missing values are not dropped because doing so would compress time. Coefficients and diagnostics retain their native units; the main calculator output mode does not turn them into percentages. TVP-VAR-SV remains disabled until its MCMC convergence and predictive-uncertainty diagnostics are complete.</p>
       <div className="row">
         <label>Model
           <select value={model} onChange={e => setModel(e.target.value as ModelId)}>
             <option value="markov">Markov-Switching (regimes)</option>
             <option value="nardl">NARDL (asymmetric pass-through)</option>
-            <option value="tvpvar">TVP-VAR-SV (time-varying)</option>
+            <option value="tvpvar" disabled>TVP-VAR-SV (disabled pending convergence diagnostics)</option>
           </select>
         </label>
         <label>Dependent variable
