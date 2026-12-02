@@ -112,7 +112,7 @@ export function computeRiskIndicators(inputs: RiskInputs): RiskIndicators {
   const validProbabilities = suppliedProbs.length >= 2 && suppliedProbs.length <= 4 &&
     suppliedProbs.every(p => Number.isFinite(p) && p >= 0 && p <= 1) &&
     Math.abs(probSum - 1) <= 0.02;
-  const probs = validProbabilities ? suppliedProbs : [];
+  const probs = validProbabilities ? suppliedProbs.map(p => p / probSum) : [];
   if (suppliedProbs.length > 0 && !validProbabilities) {
     warnings.push('Regime probabilities were ignored: provide 2–4 finite values within [0,1] that sum to 1 (±0.02).');
   }
