@@ -9,12 +9,14 @@
 ## Markov-Switching
 - Implemented as MS-ARX (Hamilton filter MLE, Nelder-Mead optimization). MS-VAR is not included.
 - Regime identification depends on sample size and separation between regimes; weak regimes may be degenerate.
-- The current UI estimates a two-regime MS-AR(1) without exogenous regressors; the engine supports MS-ARX inputs.
+- The current UI estimates and forecasts a two-regime MS-AR(1) without exogenous regressors; the engine supports MS-ARX inputs.
+- Forecasts propagate filtered regime probabilities through the transition matrix and use a recursive probability-weighted conditional mean. This is a mixture approximation, not exact integration over all regime paths; predictive intervals are withheld.
 - The UI withholds estimates when the optimizer has not converged; an identified finite likelihood alone is not treated as a successful fit.
 - Transition matrix uses logistic-transformed diagonal probabilities (rows sum to one); for more than two regimes, off-diagonal mass is distributed evenly.
 
 ## NARDL
-- Estimated by OLS on the asymmetric ECM. The current UI uses p=1, q=1 and no deterministic intercept; users cannot yet select lag orders or deterministic terms.
+- Estimated by OLS on the asymmetric ECM. The current UI and forecast adapter use p=1, q=1 with a deterministic intercept; users cannot yet select lag orders or deterministic terms.
+- NARDL forecasts use the fitted ECM recursion and observed lag buffers. Unless a future x path is supplied programmatically, x is held at its last observed level.
 - Cointegrated levels regressors can be near-collinear; exact Pesaran bounds critical values are not implemented, so bounds-test inference is unavailable rather than reported as a calibrated result.
 - Long-run multipliers are reported only when the error-correction coefficient satisfies the stability condition (rho < 0).
 - Dynamic multipliers are conditional deviations from the no-shock baseline; deterministic intercept effects cancel and lagged input shocks are indexed explicitly.
@@ -31,9 +33,12 @@
 
 ## Forecasting / evaluation
 - The generic rolling-origin evaluator passes only data up to each origin to the forecast callback; callbacks must not access future observations through external closures or preprocessing.
-- Model-specific forecast adapters and a user-facing forecast/evaluation workflow are not yet connected end-to-end.
+- Model-specific point-forecast adapters for the current MS-AR(1) and NARDL(p=1,q=1, intercept) specifications are connected to the user-facing forecast/evaluation view.
+- Rolling-origin evaluation re-estimates each model using only data through each origin. Forecasts are scored at the matching horizon (h-th forecast against h-step actual); evaluation origins are restricted to leave the full 12-step target window available.
+- MS rolling estimation can be computationally expensive and may skip origins where the optimizer does not converge; the reported count is the number of successful out-of-sample forecasts, not the number of attempted origins.
+- Point forecasts do not yet include propagated parameter/innovation uncertainty. Predictive intervals, CRPS, model-specific residual diagnostics, and real-data benchmark comparisons remain outstanding.
 - Rolling directional accuracy is measured relative to each forecast origin; MASE is scaled from that origin's training sample.
-- Probabilistic metrics (CRPS) are not implemented; reported as null.
+- Probabilistic metrics (CRPS) are not implemented; reported as null. Predictive intervals are not emitted by the current adapters, so interval coverage/width remain null.
 
 ## Risk
 - The Risk view can estimate filtered Markov probabilities and NARDL pass-through from user-selected monthly series. The selected dependent series must be an inflation-rate series, not a CPI level; the app cannot infer that semantic distinction automatically.
