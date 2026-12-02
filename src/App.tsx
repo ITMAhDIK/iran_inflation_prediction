@@ -59,3 +59,5 @@ export default function App() {
 }
 
 // Production Pages bundle is rebuilt by the build-pages-assets workflow.
+
+// Percentage-mode inputs display transformed values while state remains in absolute levels.
