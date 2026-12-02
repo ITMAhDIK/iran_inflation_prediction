@@ -26,7 +26,7 @@ export const DEFAULT_BASELINE: Baseline = {
 };
 
 export function pctChange(current: number, reference: number): number {
-  if (!Number.isFinite(current) || !Number.isFinite(reference) || reference <= 0) return NaN;
+  if (!Number.isFinite(current) || !Number.isFinite(reference) || reference === 0) return NaN;
   return ((current / reference) - 1) * 100;
 }
 
