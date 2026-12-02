@@ -101,10 +101,28 @@ export function nardlEstimate(
   options: NardlOptions = {},
 ): NardlResult {
   const warnings: string[] = [];
-  const p = options.p ?? 1;
-  const q = options.q ?? 1;
+  const requestedP = options.p ?? 1;
+  const requestedQ = options.q ?? 1;
+  const p = Number.isInteger(requestedP) && requestedP >= 0 ? requestedP : 1;
+  const q = Number.isInteger(requestedQ) && requestedQ >= 0 ? requestedQ : 1;
   const intercept = options.intercept !== false;
   const n = y.length;
+  if (p !== requestedP || q !== requestedQ) {
+    warnings.push('NARDL lag orders p and q must be non-negative integers.');
+    return emptyResult(p, q, warnings);
+  }
+  if (x.length !== n) {
+    warnings.push('NARDL dependent and independent series must have identical lengths after date alignment.');
+    return emptyResult(p, q, warnings);
+  }
+  if (y.some(v => !Number.isFinite(v)) || x.some(v => !Number.isFinite(v))) {
+    warnings.push('NARDL inputs must contain only finite observations; missing values cannot be compressed out of time.');
+    return emptyResult(p, q, warnings);
+  }
+  if (n < 4) {
+    warnings.push('Insufficient observations for NARDL estimation.');
+    return emptyResult(p, q, warnings);
+  }
   const dx = difference(y);
   const dxX = difference(x);
   const { plus: xp, minus: xm } = partialSums(dxX);
