@@ -73,8 +73,8 @@ export function EquationDisplay({ unknown, values, ranges, result, onNavigate, m
       </p>
       <p className="eq-note">
         {mode === 'percentage'
-          ? 'Controls and main equation show percentage changes from baseline; the equation detail below shows absolute levels.'
-          : 'Controls and main equation show absolute levels; the equation detail below shows percentage changes from baseline.'}
+          ? 'Controls and main equation show percentage changes from baseline; the equation detail below shows absolute levels. Percentage changes are displayed values, not multiplicative factors.'
+          : 'Controls and main equation show absolute levels; the equation detail below shows percentage changes from baseline (display only, not a level identity).'}
       </p>
     </section>
   );
