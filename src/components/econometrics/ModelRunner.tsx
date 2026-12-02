@@ -56,7 +56,7 @@ export function ModelRunner({ dataset, mode }: Props) {
           return;
         }
         const lines = [
-          'Markov-Switching AR(1) (2 regimes, ordered low→high inflation)',
+          'Markov-Switching AR(1) (2 regimes, ordered by estimated dependent-variable mean)',
           `Log-likelihood: ${res.logLik.toFixed(3)}  AIC: ${res.aic.toFixed(3)}  BIC: ${res.bic.toFixed(3)}`,
           '',
           'Regime   Intercept   AR(1)     Sigma     Mean infl.  Duration',
