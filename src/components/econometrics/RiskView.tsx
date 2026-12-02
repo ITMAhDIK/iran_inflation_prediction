@@ -102,6 +102,15 @@ export function RiskView({ dataset, mode: _mode }: Props) {
         const commonDates = dependent.dates.filter(date => exchangeByDate.has(date));
         const alignedY = commonDates.map(date => dependentByDate.get(date) ?? null);
         const alignedX = commonDates.map(date => exchangeByDate.get(date) ?? null);
+        const monthNumber = (date: string) => {
+          const parts = date.split('-').map(Number);
+          return parts.length >= 2 && parts.every(Number.isFinite) ? parts[0] * 12 + parts[1] : NaN;
+        };
+        const hasMonthlyGaps = commonDates.some((date, index) =>
+          index > 0 && monthNumber(date) - monthNumber(commonDates[index - 1]) !== 1);
+        if (hasMonthlyGaps) {
+          throw new Error('The common monthly sample contains calendar gaps. Resolve missing months rather than treating separated months as adjacent observations.');
+        }
         if (commonDates.length < 30 || alignedY.some(v => v == null || !Number.isFinite(v)) ||
             alignedX.some(v => v == null || !Number.isFinite(v))) {
           throw new Error('The selected series need at least 30 common, complete monthly observations for NARDL.');
