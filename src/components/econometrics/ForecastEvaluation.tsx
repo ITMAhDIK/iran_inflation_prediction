@@ -98,7 +98,7 @@ export function ForecastEvaluation({ dataset }: Props) {
         setEvaluation('برای ارزیابی چندافقی با حداقل ۵ مبدأ قابل‌استفاده، حداقل ۵۰ مشاهده‌ی مشترک لازم است. پیش‌بینی نقطه‌ای بالا محاسبه شد.');
       } else {
         const horizons = [1, 3, 6, 12];
-        const originStart = Math.max(30, y.length - 36);
+        const originStart = Math.max(30, y.length - 48);
         const originEnd = y.length - 13;
         const evaluated = model === 'markov'
           ? evaluateMarkovRolling(y, horizons, originStart, originEnd, 500)
