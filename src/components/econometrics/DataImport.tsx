@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { normalizeObservations, buildMetadata, validateObservations } from '../../engine/econometrics/data/validation';
 import { buildAlignedSeries } from '../../engine/econometrics/data/schema';
 import { buildDataset } from '../../engine/econometrics/data/schema';
-import { detectFrequency, parseDate } from '../../engine/econometrics/data/calendar';
+import { parseDate } from '../../engine/econometrics/data/calendar';
 import type { AlignedSeries, Dataset, Frequency, DateKind, Observation } from '../../types/econometrics/data';
 
 interface Props {
@@ -87,8 +87,8 @@ export function DataImport({ onImport }: Props) {
           setErrors(valProb.problems.map(p => `[${variableId}] ${p.message}`).slice(0, 10));
           return;
         }
-        const detFreq = detectFrequency(obs.map(o => o.date));
-        const meta = buildMetadata(variableId, variableId, detFreq, kind, obs, 'User CSV import');
+        if (!obs.some(o => o.value !== null)) throw new Error(`Column "${variableId}" contains no numeric observations.`);
+        const meta = buildMetadata(variableId, variableId, frequency, kind, obs, 'User CSV import');
         series.set(variableId, buildAlignedSeries(variableId, obs, meta));
       }
       if (series.size === 0) throw new Error('No numeric variable columns found.');
