@@ -82,7 +82,7 @@ export function classifyCrisis(
   userThreshold: number | null,
 ): CrisisClassification {
   const hasUserThreshold = userThreshold != null && Number.isFinite(userThreshold) && userThreshold > 0;
-  const threshold = hasUserThreshold ? userThreshold : CAGAN_MONTHLY_THRESHOLD;
+  const threshold = hasUserThreshold ? userThreshold! : CAGAN_MONTHLY_THRESHOLD;
   const annual = compoundMonthlyToAnnual(threshold);
   const basis = hasUserThreshold ? 'user' : 'caganReference';
   const isHi = monthlyInflation != null && monthlyInflation >= threshold;
