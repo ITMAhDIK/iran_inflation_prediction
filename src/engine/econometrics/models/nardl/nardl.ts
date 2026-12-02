@@ -174,7 +174,7 @@ export function nardlEstimate(
   const X: number[][] = [];
   for (let i = 0; i < m; i++) {
     const row: number[] = [];
-    if (intercept) row.push(1);
+    // OLS adds the deterministic intercept when requested; do not duplicate it here.
     row.push(regLevels[i]);
     row.push(regXpLag[i]);
     row.push(regXmLag[i]);
