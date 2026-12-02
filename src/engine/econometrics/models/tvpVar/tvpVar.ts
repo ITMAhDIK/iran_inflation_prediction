@@ -432,11 +432,10 @@ export function tvpVarEstimate(
   for (let i = 0; i < nEq; i++) {
     for (let t = 0; t < T; t++) {
       for (let k = 0; k < K; k++) {
-        const samples: number[] = [];
         let s = 0, s2 = 0;
         for (let d = 0; d < nDraws; d++) {
           const v = keepBeta[i][d][t][k];
-          samples.push(v); s += v; s2 += v * v;
+          s += v; s2 += v * v;
         }
         posteriorMean[t][i][k] = s / nDraws;
         posteriorStd[t][i][k] = Math.sqrt(Math.max((s2 - s * s / nDraws) / Math.max(nDraws - 1, 1), 0));
@@ -525,6 +524,7 @@ export function tvpVarEstimate(
       };
     },
   };
+}
 
 function emptyResult(nEq: number, lags: number, K: number, warnings: string[]): TvpVarResult {
   return {
