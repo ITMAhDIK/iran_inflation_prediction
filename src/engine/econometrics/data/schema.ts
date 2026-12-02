@@ -31,12 +31,12 @@ export function buildAlignedSeries(
     while (cursor !== null && toIso(cursor) < o.date) {
       dates.push(toIso(cursor)!);
       values.push(null);
-      cursor = addMonth(cursor, stepMonths);
+      cursor = advancePeriod(cursor, metadata.frequency);
     }
     if (cursor === null) cursor = oG;
     dates.push(o.date);
     values.push(o.value);
-    cursor = addMonth(cursor, stepMonths);
+    cursor = advancePeriod(cursor, metadata.frequency);
     i++;
   }
 
@@ -55,9 +55,19 @@ function stepForFrequency(frequency: Frequency): number {
     case 'monthly': return 1;
     case 'quarterly': return 3;
     case 'annual': return 12;
-    case 'daily': return 0; // day-level alignment not supported here
+    case 'daily': return 0;
     default: return 1;
   }
+}
+
+function advancePeriod(
+  g: { year: number; month: number; day: number } | null,
+  frequency: Frequency,
+): { year: number; month: number; day: number } | null {
+  if (!g) return null;
+  if (frequency !== 'daily') return addMonth(g, stepForFrequency(frequency));
+  const date = new Date(Date.UTC(g.year, g.month - 1, g.day + 1));
+  return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
 }
 
 function isoToGregorian(iso: string): { year: number; month: number; day: number } | null {
