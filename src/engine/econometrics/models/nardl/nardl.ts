@@ -231,7 +231,7 @@ export function nardlEstimate(
 
   // Dynamic multipliers via simulation of the estimated ECM.
   const H = 12;
-  const { dynPlus, dynMinus } = dynamicMultipliers(olsRes, p, q, intercept, posY, posXp, posXm, posPsiStart, posDpStart, posDmStart, H);
+  const { dynPlus, dynMinus } = dynamicMultipliers(olsRes, p, q, posY, posXp, posXm, posPsiStart, posDpStart, posDmStart, H);
 
   return {
     p, q, nX: 1, ols: olsRes,
@@ -346,7 +346,6 @@ function dynamicMultipliers(
   olsRes: OlsResult,
   p: number,
   q: number,
-  intercept: boolean,
   posY: number,
   posXp: number,
   posXm: number,
@@ -366,8 +365,7 @@ function dynamicMultipliers(
   const dm: number[] = [];
   for (let j = 0; j <= q; j++) { dp.push(beta[posDpStart + j] || 0); dm.push(beta[posDmStart + j] || 0); }
   // Dynamic multipliers are deviations from the no-shock baseline; the
-  // deterministic intercept must therefore cancel and is not simulated.
-  const interceptTerm = 0;
+  // deterministic intercept cancels and is not simulated.
 
   const simulate = (shockPlus: number, shockMinus: number): number[] => {
     // State: levels (deviations from steady state) and lag buffers.
@@ -383,7 +381,6 @@ function dynamicMultipliers(
       const dXp = t === 0 ? shockPlus : 0;
       const dXm = t === 0 ? shockMinus : 0;
       const dy =
-        interceptTerm +
         rho * yLevel +
         thetaPlus * xpLevel +
         thetaMinus * xmLevel +
