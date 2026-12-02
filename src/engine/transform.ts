@@ -12,15 +12,9 @@ export const DEFAULT_MODE: OutputMode = 'absolute';
 /**
  * Reference period used for percentage-change calculations.
  *
- * This is a static single-period model with no time series, so there is no
- * "previous month" or "value 12 months earlier" stored in the application.
- * The reference period is therefore the application's initial/default state,
- * which acts as a fixed baseline. Percentage change is computed as:
- *
+ * This is a static single-period model, so the application's initial/default
+ * state acts as a fixed baseline:
  *   ((currentValue / baselineValue) - 1) × 100
- *
- * This keeps the canonical levels intact and derives percentage
- * representations from them, without retraining or altering the model.
  */
 export interface Baseline {
   /** Absolute level per variable at the reference period. */
@@ -31,50 +25,35 @@ export const DEFAULT_BASELINE: Baseline = {
   values: { M: 1500, V: 2.5, P: 3, Y: 1250 },
 };
 
-/**
- * Percentage change from a reference value.
- *
- * Safe for zero and non-finite denominators: returns NaN instead of throwing
- * or producing Infinity, so the presentation layer can render a fallback.
- * Negative current/reference values are handled by the same formula.
- */
 export function pctChange(current: number, reference: number): number {
-  if (!Number.isFinite(current) || !Number.isFinite(reference)) return NaN;
-  if (reference === 0) return NaN;
+  if (!Number.isFinite(current) || !Number.isFinite(reference) || reference <= 0) return NaN;
   return ((current / reference) - 1) * 100;
 }
 
-/**
- * Convert a canonical absolute level into its display value for the active mode.
- *
- * - absolute: the level is returned unchanged.
- *   percentage: the percentage change from the baseline for that variable.
- */
-export function toOutput(
-  value: number,
-  id: VarId,
-  mode: OutputMode,
-  baseline: Values,
-): number {
+/** Convert a displayed percentage change back to its canonical absolute level. */
+export function fromPctChange(change: number, reference: number): number {
+  if (!Number.isFinite(change) || !Number.isFinite(reference) || reference <= 0 || change < -100) return NaN;
+  return reference * (1 + change / 100);
+}
+
+/** Convert a canonical absolute level into the active display representation. */
+export function toOutput(value: number, id: VarId, mode: OutputMode, baseline: Values): number {
   if (mode === 'absolute') return value;
   return pctChange(value, baseline[id] ?? NaN);
 }
 
-/** Convert an entire Values record to its display form for the active mode. */
-export function toOutputValues(
-  values: Values,
-  mode: OutputMode,
-  baseline: Values,
-): Values {
+/** Convert a display value back to the canonical absolute level. */
+export function fromOutput(value: number, id: VarId, mode: OutputMode, baseline: Values): number {
+  if (mode === 'absolute') return value;
+  return fromPctChange(value, baseline[id] ?? NaN);
+}
+
+export function toOutputValues(values: Values, mode: OutputMode, baseline: Values): Values {
   const out: Partial<Values> = {};
   for (const id of VAR_IDS) out[id] = toOutput(values[id], id, mode, baseline);
   return out as Values;
 }
 
-/**
- * Format a signed percentage for display. Preserves full precision of the
- * underlying percentage value; rounding happens only at presentation.
- */
 export function formatPct(change: number): string {
   if (!Number.isFinite(change)) return '—';
   const sign = change >= 0 ? '+' : '−';
