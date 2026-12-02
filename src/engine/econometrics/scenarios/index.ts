@@ -38,8 +38,8 @@ export interface ScenarioResult {
  * Propagate an exchange-rate shock through NARDL dynamic multipliers.
  *
  * NARDL distinguishes positive (depreciation) and negative (appreciation)
- * shocks. A percent change p on the exchange rate shifts the cumulative
- * dynamic multiplier response linearly (first-order approximation).
+ * shocks. Percentage shocks are converted into the NARDL regressor's units
+ * using an explicit log/level scale before applying horizon-specific multipliers.
  */
 export function propagateNardl(
   scenario: ScenarioDefinition,
