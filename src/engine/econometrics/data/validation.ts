@@ -162,7 +162,7 @@ export function normalizeObservations(
         v = null;
       } else {
         const numericText = normalizePersianDigits(String(r.value).trim());
-        const validNumericSyntax = /^[+-]?(?:(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?$/.test(numericText);
+        const validNumericSyntax = /^[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(numericText);
         const n = validNumericSyntax ? Number(numericText.replace(/,/g, '')) : NaN;
         if (!Number.isFinite(n)) {
           throw new Error(`Invalid numeric value at source row ${i + 1}: "${String(r.value)}".`);
