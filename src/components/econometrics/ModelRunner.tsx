@@ -71,7 +71,7 @@ export function ModelRunner({ dataset, mode }: Props) {
         const aligned = alignedCompleteRows(dataset, [depVar, indVar]);
         const [alignedY, x] = aligned.columns;
         if (alignedY.length < 20) throw new Error('Independent and dependent series need at least 20 common dated observations.');
-        const res = nardlEstimate(alignedY, x, { p: 1, q: 1, intercept: true });
+        const res = nardlEstimate(alignedY, x, { p: 1, q: 1, intercept: false });
         if (!res.ols.identified) { setError('NARDL not identified: ' + res.ols.warnings.join('; ')); return; }
         const lines = [
           'NARDL Error Correction Model (asymmetric)',
