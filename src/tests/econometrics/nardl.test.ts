@@ -48,6 +48,8 @@ describe('nardl — synthetic asymmetric parameter recovery', () => {
     const rhoECM = rhoTrue - 1; // because y_t = rhoTrue*y_{t-1} + ... => Δy_t = (rhoTrue-1)y_{t-1}+...
     expect(res.stable).toBe(true);
     expect(res.rho).toBeCloseTo(rhoECM, 1);
+    expect(res.thetaPlus).toBeCloseTo(thetaPlusTrue, 1);
+    expect(res.thetaMinus).toBeCloseTo(thetaMinusTrue, 1);
     expect(res.longRunPlus).toBeCloseTo(-thetaPlusTrue / rhoECM, 1);
     expect(res.longRunMinus).toBeCloseTo(-thetaMinusTrue / rhoECM, 1);
     // Asymmetry: LR+ != LR-.
