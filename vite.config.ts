@@ -9,5 +9,8 @@ export default defineConfig({
   test: { environment: 'jsdom', globals: true, testTimeout: 30000, include: ['src/tests/**/*.test.{ts,tsx}'] },
   build: {
     outDir: 'docs',
+    // `docs/` also holds committed hand-written documentation (docs/econometrics).
+    // Keep it instead of letting Vite wipe the folder on every production build.
+    emptyOutDir: false,
   },
 });
