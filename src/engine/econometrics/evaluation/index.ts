@@ -110,6 +110,21 @@ export function directionalAccuracy(actual: number[], pred: number[]): number | 
   return correct / count;
 }
 
+/** Directional accuracy for rolling forecasts, measured against each forecast's own origin. */
+function directionalAccuracyFromOrigin(actual: number[], pred: number[], origin: number[]): number | null {
+  const n = Math.min(actual.length, pred.length, origin.length);
+  let correct = 0, count = 0;
+  for (let i = 0; i < n; i++) {
+    if (!Number.isFinite(actual[i]) || !Number.isFinite(pred[i]) || !Number.isFinite(origin[i])) continue;
+    const actualDirection = Math.sign(actual[i] - origin[i]);
+    const forecastDirection = Math.sign(pred[i] - origin[i]);
+    if (actualDirection === 0 || forecastDirection === 0) continue;
+    count++;
+    if (actualDirection === forecastDirection) correct++;
+  }
+  return count ? correct / count : null;
+}
+
 /** Interval coverage: share of actuals within [lower, upper]. */
 export function intervalCoverage(actual: number[], lower: number[], upper: number[]): number | null {
   const n = Math.min(actual.length, lower.length, upper.length);
@@ -182,6 +197,7 @@ export function rollingOriginEvaluation(
   for (const h of horizons) {
     const actuals: number[] = [];
     const preds: number[] = [];
+    const originValues: number[] = [];
     const lowers: number[] = [];
     const uppers: number[] = [];
     const originMase: number[] = [];
@@ -196,6 +212,7 @@ export function rollingOriginEvaluation(
       if (!Number.isFinite(actual) || !Number.isFinite(pred)) continue;
       actuals.push(actual);
       preds.push(pred);
+      originValues.push(trainY[trainY.length - 1]?.[0] ?? NaN);
       lowers.push(res.lowerBound ? res.lowerBound[0] : NaN);
       uppers.push(res.upperBound ? res.upperBound[0] : NaN);
       const originScale = mase([actual], [pred], trainY.map(r => r[0]));
@@ -206,7 +223,7 @@ export function rollingOriginEvaluation(
       rmse: rmse(actuals, preds),
       mase: originMase.length ? originMase.reduce((a, b) => a + b, 0) / originMase.length : null,
       smape: smape(actuals, preds),
-      directionalAccuracy: directionalAccuracy(actuals, preds),
+      directionalAccuracy: directionalAccuracyFromOrigin(actuals, preds, originValues),
     };
     const prob: ProbabilisticMetrics = {
       intervalCoverage: intervalCoverage(actuals, lowers, uppers),
