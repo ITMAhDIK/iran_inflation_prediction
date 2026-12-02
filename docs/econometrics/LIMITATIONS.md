@@ -8,19 +8,23 @@
 ## Markov-Switching
 - Implemented as MS-ARX (Hamilton filter MLE, Nelder-Mead optimization). MS-VAR is not included.
 - Regime identification depends on sample size and separation between regimes; weak regimes may be degenerate.
+- The UI withholds estimates when the optimizer has not converged; an identified finite likelihood alone is not treated as a successful fit.
 - Transition matrix uses logistic-transformed diagonal probabilities (rows sum to one).
 
 ## NARDL
 - Estimated by OLS on the asymmetric ECM. Cointegrated levels regressors can be near-collinear; bounds-test inference is indicative and blocked for I(2) variables.
 - Long-run multipliers are reported only when the error-correction coefficient satisfies the stability condition (rho < 0).
-- Dynamic multipliers are a first-order simulation approximation.
+- Dynamic multipliers are conditional deviations from the no-shock baseline; deterministic intercept effects cancel and lagged input shocks are indexed explicitly.
+- Scenario propagation requires the exchange-rate regressor scale (log or level with a baseline); unsupported shocks are rejected rather than silently ignored.
 
 ## TVP-VAR-SV
 - Equation-by-element implementation with diagonal stochastic volatility (cross-equation error covariances are not modelled).
+- FFBS draws use the full within-equation state covariance; log-volatility single-move conditionals use the stationary AR(1) initial-state prior.
 - Log-volatility persistence (phi) is held fixed during estimation.
-- Posterior aggregation uses a normal approximation for credible intervals; the log predictive likelihood is not computed.
-- MCMC convergence depends on chain length/burn-in; small samples yield imprecise estimates.
-- Forecasting is a placeholder (intercept-only propagation) and should be treated as illustrative.
+- Coefficient credible intervals use empirical posterior quantiles.
+- Multi-chain convergence diagnostics (R-hat/ESS) are not implemented. The engine therefore marks posterior draws as exploratory and the UI withholds them as certified estimates.
+- Recursive conditional-mean forecasts are implemented, but forecast intervals are approximate: they condition on posterior-mean coefficients/current volatility and omit future coefficient-state evolution and cross-equation shock covariance.
+- Log predictive likelihood is not computed; it is returned as unavailable (NaN).
 
 ## Forecasting / evaluation
 - Rolling-origin evaluation is leakage-free by construction (only data up to each origin is used).
