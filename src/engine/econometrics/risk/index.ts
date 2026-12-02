@@ -81,9 +81,10 @@ export function classifyCrisis(
   monthlyInflation: number | null,
   userThreshold: number | null,
 ): CrisisClassification {
-  const threshold = userThreshold ?? CAGAN_MONTHLY_THRESHOLD;
+  const hasUserThreshold = userThreshold != null && Number.isFinite(userThreshold) && userThreshold > 0;
+  const threshold = hasUserThreshold ? userThreshold : CAGAN_MONTHLY_THRESHOLD;
   const annual = compoundMonthlyToAnnual(threshold);
-  const basis = userThreshold ? 'user' : 'caganReference';
+  const basis = hasUserThreshold ? 'user' : 'caganReference';
   const isHi = monthlyInflation != null && monthlyInflation >= threshold;
   return {
     monthlyThreshold: threshold,
@@ -106,7 +107,15 @@ function regimeLabelFromIndex(idx: number | null, n: number): InflationRegime {
 
 export function computeRiskIndicators(inputs: RiskInputs): RiskIndicators {
   const warnings: string[] = [];
-  const probs = inputs.regimeProbabilities ?? [];
+  const suppliedProbs = inputs.regimeProbabilities ?? [];
+  const probSum = suppliedProbs.reduce((sum, p) => sum + p, 0);
+  const validProbabilities = suppliedProbs.length >= 2 &&
+    suppliedProbs.every(p => Number.isFinite(p) && p >= 0 && p <= 1) &&
+    Math.abs(probSum - 1) <= 0.02;
+  const probs = validProbabilities ? suppliedProbs : [];
+  if (suppliedProbs.length > 0 && !validProbabilities) {
+    warnings.push('Regime probabilities were ignored: values must be finite, within [0,1], and sum to 1 (±0.02).');
+  }
   const nReg = probs.length;
   const current = inputs.currentRegimeIndex ?? null;
   const regime = current == null ? 'unknown' : regimeLabelFromIndex(current, nReg);
@@ -123,8 +132,7 @@ export function computeRiskIndicators(inputs: RiskInputs): RiskIndicators {
   let probabilityCrisis: number | null = null;
   if (nReg === 4) probabilityCrisis = probs[3] ?? null;
   else if (inputs.latestMonthlyInflation != null && inputs.crisisThresholdMonthly != null) {
-    // Deterministic classification based on latest observed monthly inflation.
-    probabilityCrisis = inputs.latestMonthlyInflation >= inputs.crisisThresholdMonthly ? 1 : 0;
+    warnings.push('Latest-month threshold crossing is a deterministic flag, not a crisis probability; no probability is reported without an estimated crisis regime.');
   }
 
   const classification = classifyCrisis(inputs.latestMonthlyInflation ?? null, inputs.crisisThresholdMonthly ?? null);
@@ -134,7 +142,7 @@ export function computeRiskIndicators(inputs: RiskInputs): RiskIndicators {
   const ptPlus = inputs.passThroughPlus ?? null;
   const ptMinus = inputs.passThroughMinus ?? null;
   const passThroughAsymmetric = ptPlus != null && ptMinus != null
-    ? Math.abs(ptPlus - ptMinus) > 0
+    ? Math.abs(ptPlus - ptMinus) > 1e-8
     : null;
 
   // Inflation forecast median / interval.
@@ -150,9 +158,9 @@ export function computeRiskIndicators(inputs: RiskInputs): RiskIndicators {
   const components: number[] = [];
   if (probabilityHighInflation != null) components.push(probabilityHighInflation);
   if (probabilityCrisis != null) components.push(probabilityCrisis);
-  if (volatility != null) components.push(Math.min(volatility / 20, 1)); // scale volatility
-  if (persistence != null) components.push(Math.max(persistence, 0));
-  if (ptPlus != null) components.push(Math.min(Math.abs(ptPlus) / 5, 1));
+  if (volatility != null && Number.isFinite(volatility)) components.push(Math.max(0, Math.min(volatility / 20, 1)));
+  if (persistence != null && Number.isFinite(persistence)) components.push(Math.max(0, Math.min(persistence, 1)));
+  if (ptPlus != null && Number.isFinite(ptPlus)) components.push(Math.min(Math.abs(ptPlus) / 5, 1));
   if (components.length > 0) {
     heuristicRiskScore = components.reduce((a, b) => a + b, 0) / components.length;
   }
@@ -163,8 +171,10 @@ export function computeRiskIndicators(inputs: RiskInputs): RiskIndicators {
     const first = forecastMedian[0];
     const last = forecastMedian[forecastMedian.length - 1];
     if (Number.isFinite(first) && Number.isFinite(last)) {
-      if (last > first * 1.05) riskTrend = 'rising';
-      else if (last < first * 0.95) riskTrend = 'falling';
+      const change = last - first;
+      const tolerance = 0.05 * Math.max(Math.abs(first), Math.abs(last), 1e-8);
+      if (change > tolerance) riskTrend = 'rising';
+      else if (change < -tolerance) riskTrend = 'falling';
       else riskTrend = 'stable';
     }
   }
