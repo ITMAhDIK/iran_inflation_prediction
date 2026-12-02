@@ -15,9 +15,10 @@ export function EquationDisplay({ unknown, values, ranges, result, onNavigate, m
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  const show = (id: VarId) => (id === unknown && !result.ok ? '?' : formatValue(values[id], id, mode, baseline));
+  const show = (id: VarId, displayMode: OutputMode = mode) =>
+    id === unknown && !result.ok ? '?' : formatValue(values[id], id, displayMode, baseline);
   const click = (id: VarId) => {
-    setPinned(id); // keeps the tooltip readable on touch screens
+    setPinned(id);
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setPinned(null), 2600);
     onNavigate(id);
@@ -61,17 +62,20 @@ export function EquationDisplay({ unknown, values, ranges, result, onNavigate, m
   };
 
   const [a, b, c, d] = VAR_IDS;
+  const bodyMode: OutputMode = mode === 'percentage' ? 'absolute' : 'percentage';
   return (
     <section aria-label="Main equation" className={`eq${mode === 'percentage' ? ' eq-pct' : ''}`}>
       <div className="eq-row" role="group" aria-label="M times V equals P times Y">
         {term(a)}<span className="op">×</span>{term(b)}<span className="op">=</span>{term(c)}<span className="op">×</span>{term(d)}
       </div>
       <p className="eq-num" aria-live="polite">
-        {show('M')} × {show('V')} = {show('P')} × {show('Y')}
+        {show('M', bodyMode)} × {show('V', bodyMode)} = {show('P', bodyMode)} × {show('Y', bodyMode)}
       </p>
-      {mode === 'percentage' && (
-        <p className="eq-note">Values shown are percentage change from the reference period (baseline).</p>
-      )}
+      <p className="eq-note">
+        {mode === 'percentage'
+          ? 'Controls and main equation show percentage changes from baseline; the equation detail below shows absolute levels.'
+          : 'Controls and main equation show absolute levels; the equation detail below shows percentage changes from baseline.'}
+      </p>
     </section>
   );
 }
