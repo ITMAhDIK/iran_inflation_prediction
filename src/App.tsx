@@ -14,6 +14,7 @@ import { EconomicInterpretation } from './components/EconomicInterpretation';
 import { DataImport } from './components/econometrics/DataImport';
 import { ModelRunner } from './components/econometrics/ModelRunner';
 import { RiskView } from './components/econometrics/RiskView';
+import { ForecastEvaluation } from './components/econometrics/ForecastEvaluation';
 import type { Dataset } from './types/econometrics/data';
 
 type View = 'qtm' | 'data' | 'models' | 'risk';
@@ -84,7 +85,10 @@ export default function App() {
         </main>
       )}
       {view === 'data' && <DataImport onImport={setDataset} />}
-      {view === 'models' && dataset && <ModelRunner dataset={dataset} mode={mode} />}
+      {view === 'models' && dataset && <>
+        <ModelRunner dataset={dataset} mode={mode} />
+        <ForecastEvaluation dataset={dataset} />
+      </>}
       {view === 'models' && !dataset && (
         <section className="econ-card empty">
           <h2>Econometric Models</h2>
