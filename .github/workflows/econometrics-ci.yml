@@ -10,7 +10,7 @@ on:
       - main
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: econometrics-ci-${{ github.ref }}
@@ -33,3 +33,13 @@ jobs:
         run: npm test
       - name: Type-check and production build
         run: npm run build
+      - name: Commit built feature-branch preview assets
+        if: github.ref == 'refs/heads/feature/econometrics-correctness-and-ui-completion'
+        run: |
+          if [ -n "$(git status --porcelain docs/index.html docs/assets)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add docs/index.html docs/assets
+            git commit -m "Build feature-branch Pages preview"
+            git push
+          fi
