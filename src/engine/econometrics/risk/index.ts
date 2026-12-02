@@ -109,12 +109,12 @@ export function computeRiskIndicators(inputs: RiskInputs): RiskIndicators {
   const warnings: string[] = [];
   const suppliedProbs = inputs.regimeProbabilities ?? [];
   const probSum = suppliedProbs.reduce((sum, p) => sum + p, 0);
-  const validProbabilities = suppliedProbs.length >= 2 &&
+  const validProbabilities = suppliedProbs.length >= 2 && suppliedProbs.length <= 4 &&
     suppliedProbs.every(p => Number.isFinite(p) && p >= 0 && p <= 1) &&
     Math.abs(probSum - 1) <= 0.02;
   const probs = validProbabilities ? suppliedProbs : [];
   if (suppliedProbs.length > 0 && !validProbabilities) {
-    warnings.push('Regime probabilities were ignored: values must be finite, within [0,1], and sum to 1 (±0.02).');
+    warnings.push('Regime probabilities were ignored: provide 2–4 finite values within [0,1] that sum to 1 (±0.02).');
   }
   const nReg = probs.length;
   const current = inputs.currentRegimeIndex ?? null;
@@ -193,7 +193,7 @@ export function computeRiskIndicators(inputs: RiskInputs): RiskIndicators {
     regimeLabel,
     probabilityHighInflation,
     probabilityCrisis,
-    crisisThresholdMonthly: inputs.crisisThresholdMonthly ?? null,
+    crisisThresholdMonthly: classification.monthlyThreshold,
     latestMonthlyInflation: inputs.latestMonthlyInflation ?? null,
     inflationVolatility: volatility,
     inflationPersistence: persistence,
