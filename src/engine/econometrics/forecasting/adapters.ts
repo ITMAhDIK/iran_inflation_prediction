@@ -126,7 +126,12 @@ export function forecastNardl(
     return failed('nardl', 'NARDL asymmetric ECM', variable, frequency, originDate, y.length, horizon,
       'The estimated coefficient vector does not match the requested NARDL lag specification.');
   }
-  if (p === 1 && Math.abs(1 + (fit.rho ?? 0) + beta[posPsi]) >= 1) {
+  // For p=1, the implied level process is AR(2): y_t = (1+rho+psi)y_{t-1} - psi*y_{t-2}.
+  // Apply the exact second-order Jury conditions rather than checking one coefficient alone.
+  const psi1 = p === 1 ? beta[posPsi] : NaN;
+  const rho = fit.rho ?? NaN;
+  const ar2Stable = p !== 1 || (Math.abs(psi1) < 1 && -rho > 0 && 2 + rho + 2 * psi1 > 0);
+  if (!ar2Stable) {
     return failed('nardl', 'NARDL asymmetric ECM', variable, frequency, originDate, y.length, horizon,
       'The implied level autoregressive root is not stable for the AR(1) error-correction dynamics; recursive forecasts are withheld.');
   }
