@@ -62,6 +62,13 @@ describe('nardl — synthetic asymmetric parameter recovery', () => {
     expect(res.dynamicMultiplierMinus.length).toBeGreaterThan(0);
   });
 
+  it('rejects mismatched, non-finite and invalid-lag inputs', () => {
+    expect(nardlEstimate([1, 2, 3, 4, 5, 6], [1, 2, 3], { p: 1, q: 1 }).ols.identified).toBe(false);
+    expect(nardlEstimate([1, 2, NaN, 4, 5, 6], [1, 2, 3, 4, 5, 6], { p: 1, q: 1 }).ols.identified).toBe(false);
+    expect(nardlEstimate([1, 2, 3, 4, 5, 6], [1, 2, 3, 4, Infinity, 6], { p: 1, q: 1 }).ols.identified).toBe(false);
+    expect(nardlEstimate([1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 6], { p: -1, q: 1 }).ols.identified).toBe(false);
+  });
+
   it('reports not-identified for too-short samples', () => {
     const res = nardlEstimate([1, 2, 3], [1, 2, 3], { p: 1, q: 1 });
     expect(res.ols.identified).toBe(false);
