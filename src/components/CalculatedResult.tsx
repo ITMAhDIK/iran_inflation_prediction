@@ -7,7 +7,9 @@ interface Props { unknown: VarId; values: Values; result: SolveResult; flash: bo
 
 export function CalculatedResult({ unknown, values, result, flash, mode, baseline }: Props) {
   const { num, den } = FORMULAS[unknown];
+  const bodyMode: OutputMode = mode === 'percentage' ? 'absolute' : 'percentage';
   const f = (id: VarId) => formatValue(values[id], id, mode, baseline);
+  const formulaValue = (id: VarId) => formatValue(values[id], id, bodyMode, baseline);
   const gap = result.ok ? identityGap(values) : null;
   return (
     <section id="result" className={`result${flash ? ' flash' : ''}${result.ok ? '' : ' bad'}`} aria-labelledby="res-h">
@@ -16,12 +18,16 @@ export function CalculatedResult({ unknown, values, result, flash, mode, baselin
         <>
           <p className="res-val" aria-live="polite">{f(unknown)}</p>
           <p className="res-form">{rearrangement(unknown)}</p>
-          <p className="res-form">{unknown} = ({f(num[0])} × {f(num[1])}) ÷ {f(den)} = {f(unknown)}</p>
+          <p className="res-form">{unknown} = ({formulaValue(num[0])} × {formulaValue(num[1])}) ÷ {formulaValue(den)} = {formulaValue(unknown)}</p>
           <p className="res-check">
-            Check: M × V = {formatValue(values.M * values.V, 'M', mode, baseline)} and P × Y = {formatValue(values.P * values.Y, 'M', mode, baseline)}
+            Check: M × V = {formatValue(values.M * values.V, 'M', bodyMode, baseline)} and P × Y = {formatValue(values.P * values.Y, 'M', bodyMode, baseline)}
             {' '}— {gap! < 1e-9 ? 'the identity balances.' : `relative gap ${gap!.toExponential(2)}.`}
           </p>
-          {mode === 'percentage' && <p className="eq-note">Result shown as percentage change from the reference period (baseline).</p>}
+          <p className="eq-note">
+            {mode === 'percentage'
+              ? 'Calculated result is a percentage change; the calculation and identity check below use absolute levels.'
+              : 'Calculated result is an absolute level; the calculation and identity check below show percentage changes from baseline.'}
+          </p>
         </>
       ) : (
         <div role="alert">
