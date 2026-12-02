@@ -2,17 +2,20 @@
 
 ## General
 - The existing Quantity Theory of Money calculator is preserved unchanged and independent of the econometric engine.
-- No real Iranian historical dataset ships with the application; validation uses synthetic data with known parameters. Empirical validation of Iran-specific forecasts requires a user-imported dataset.
-- GitHub Pages is static hosting; all computation runs client-side in the browser (TypeScript/Web Workers). No Python backend or persistent server is used.
+- No real Iranian historical dataset ships with the application; validation uses synthetic data with known parameters. Empirical validation of Iran-specific results requires a user-imported dataset.
+- CSV import supports a date column followed by numeric columns, but does not yet provide semantic column-role mapping or persistent storage.
+- GitHub Pages is static hosting; computation runs client-side. No Python backend or persistent server is used.
 
 ## Markov-Switching
 - Implemented as MS-ARX (Hamilton filter MLE, Nelder-Mead optimization). MS-VAR is not included.
 - Regime identification depends on sample size and separation between regimes; weak regimes may be degenerate.
+- The current UI estimates a two-regime MS-AR(1) without exogenous regressors; the engine supports MS-ARX inputs.
 - The UI withholds estimates when the optimizer has not converged; an identified finite likelihood alone is not treated as a successful fit.
-- Transition matrix uses logistic-transformed diagonal probabilities (rows sum to one).
+- Transition matrix uses logistic-transformed diagonal probabilities (rows sum to one); for more than two regimes, off-diagonal mass is distributed evenly.
 
 ## NARDL
-- Estimated by OLS on the asymmetric ECM. Cointegrated levels regressors can be near-collinear; bounds-test inference is indicative and blocked for I(2) variables.
+- Estimated by OLS on the asymmetric ECM. The current UI uses p=1, q=1 and no deterministic intercept; users cannot yet select lag orders or deterministic terms.
+- Cointegrated levels regressors can be near-collinear; exact Pesaran bounds critical values are not implemented, so bounds-test inference is unavailable rather than reported as a calibrated result.
 - Long-run multipliers are reported only when the error-correction coefficient satisfies the stability condition (rho < 0).
 - Dynamic multipliers are conditional deviations from the no-shock baseline; deterministic intercept effects cancel and lagged input shocks are indexed explicitly.
 - Scenario propagation requires the exchange-rate regressor scale (log or level with a baseline); unsupported shocks are rejected rather than silently ignored.
@@ -27,10 +30,14 @@
 - Log predictive likelihood is not computed; it is returned as unavailable (NaN).
 
 ## Forecasting / evaluation
-- Rolling-origin evaluation is leakage-free by construction (only data up to each origin is used).
+- The generic rolling-origin evaluator passes only data up to each origin to the forecast callback; callbacks must not access future observations through external closures or preprocessing.
+- Model-specific forecast adapters and a user-facing forecast/evaluation workflow are not yet connected end-to-end.
+- Rolling directional accuracy is measured relative to each forecast origin; MASE is scaled from that origin's training sample.
 - Probabilistic metrics (CRPS) are not implemented; reported as null.
 
 ## Risk
+- The Risk view can estimate filtered Markov probabilities and NARDL pass-through from user-selected monthly series. The selected dependent series must be an inflation-rate series, not a CPI level; the app cannot infer that semantic distinction automatically.
+- Latest monthly inflation, volatility, persistence and forecast medians remain optional manual inputs; they are not yet populated from a unified forecast result.
 - Composite risk scores are explicitly heuristics, not statistically calibrated probabilities.
 - The Cagan 50% monthly threshold is a historical reference, not a formal hyperinflation test.
 
