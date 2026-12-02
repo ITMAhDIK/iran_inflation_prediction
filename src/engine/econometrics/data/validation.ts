@@ -78,10 +78,11 @@ export function validateObservations(
   const gapProblems = detectMissingPeriods(validParsed.map(p => p.iso), frequency);
   for (const gp of gapProblems) problems.push(gp);
 
-  // Invalid numeric values.
+  // Null is an explicit missing observation, not an invalid number.
   for (const p of validParsed) {
     const o = obs[p.index];
-    const v = validateNumeric(o.value, 'value', o.date ? undefined : p.index + 1);
+    if (o.value === null) continue;
+    const v = validateNumeric(o.value, 'value', p.index + 1);
     if (v) problems.push({ ...v, row: v.row ?? p.index + 1, value: v.value ?? String(o.value) });
   }
 
@@ -147,7 +148,7 @@ function normalizePersianDigits(s: string): string {
   return s.replace(/[۰-۹]/g, ch => PERSIAN_DIGITS[ch] ?? ch);
 }
 
-/** Normalize raw observations into sorted, ISO-dated observations with native kind. */
+/** Normalize raw observations into ISO-dated observations while preserving source row order for validation. */
 export function normalizeObservations(
   raw: { date: string; value: number | null | string }[],
   kind: DateKind,
