@@ -188,6 +188,16 @@ export function rollingOriginEvaluation(
 ): EvaluationResult {
   const { horizons, originStart, originEnd } = options;
   const T = Y.length;
+  if (!Number.isInteger(originStart) || !Number.isInteger(originEnd) ||
+      originStart < 0 || originEnd < originStart || originEnd >= T) {
+    throw new RangeError('Rolling-origin bounds must be valid inclusive indices within Y.');
+  }
+  if (horizons.length === 0 || horizons.some(h => !Number.isInteger(h) || h < 1)) {
+    throw new RangeError('Rolling-origin horizons must be positive integers.');
+  }
+  if (X.length !== T || X.some(row => !Array.isArray(row))) {
+    throw new RangeError('Rolling-origin X must contain one row per Y observation.');
+  }
   // `insample` is retained for API compatibility, but rolling-origin
   // MASE must use each origin's training sample to avoid future leakage.
 
