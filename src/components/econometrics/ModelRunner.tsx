@@ -51,6 +51,10 @@ export function ModelRunner({ dataset, mode }: Props) {
       if (model === 'markov') {
         const res = msArxEstimate(y, [], { p: 1, nRegimes: 2 });
         if (!res.identified) { setError('Markov-Switching not identified: ' + res.warnings.join('; ')); return; }
+        if (!res.optimization.converged) {
+          setError('Markov-Switching optimizer did not converge; estimates are not reported as a successful fit. ' + res.optimization.message);
+          return;
+        }
         const lines = [
           'Markov-Switching AR(1) (2 regimes, ordered low→high inflation)',
           `Log-likelihood: ${res.logLik.toFixed(3)}  AIC: ${res.aic.toFixed(3)}  BIC: ${res.bic.toFixed(3)}`,
