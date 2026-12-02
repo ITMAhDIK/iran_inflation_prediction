@@ -28,6 +28,15 @@ describe('scenarios — NARDL propagation', () => {
     expect(res.difference[0]).toBeCloseTo(0.2 * Math.abs(Math.log(0.8)), 10);
     expect(res.scenario[0]).toBeCloseTo(10 + 0.2 * Math.abs(Math.log(0.8)), 10);
   });
+  it('refuses to infer regressor units when the shock scale is missing', () => {
+    const res = propagateNardl(
+      { id: 's5', label: 'Unknown scale', description: 'd', shocks: [{ variable: 'exchangeRate', percentChange: 10 }] },
+      nardl, baseline,
+    );
+    expect(res.valid).toBe(false);
+    expect(res.scenario).toEqual(baseline);
+  });
+
   it('asymmetry: positive and negative shocks differ', () => {
     const pos = propagateNardl(
       { id: 's3', label: 'P', description: 'd', shocks: [{ variable: 'exchangeRate', percentChange: 20 }] },
@@ -48,6 +57,15 @@ describe('scenarios — Markov propagation', () => {
     filtered: [[0.8, 0.15, 0.05], [0.7, 0.2, 0.1]],
   };
   const baseline = [5, 5, 5];
+
+  it('refuses shocks without an estimated structural response', () => {
+    const res = propagateMarkov(
+      { id: 'm2', label: 'Unsupported shock', description: 'd', shocks: [{ variable: 'moneySupply', percentChange: 20 }] },
+      ms, baseline,
+    );
+    expect(res.valid).toBe(false);
+    expect(res.scenario).toEqual(baseline);
+  });
 
   it('propagates regime uncertainty', () => {
     const res = propagateMarkov(
