@@ -202,7 +202,8 @@ export function rollingOriginEvaluation(
   // MASE must use each origin's training sample to avoid future leakage.
 
   const byHorizon = new Map<number, { metrics: AccuracyMetrics; prob: ProbabilisticMetrics; n: number }>();
-  const allErrors: number[] = [];
+  const allActuals: number[] = [];
+  const allPreds: number[] = [];
 
   for (const h of horizons) {
     const actuals: number[] = [];
@@ -218,13 +219,15 @@ export function rollingOriginEvaluation(
       const res = fitAndForecast(trainY, trainX, h);
       if (!res) continue;
       const actual = Y[origin + h][0];
-      const pred = res.forecast[0];
-      if (!Number.isFinite(actual) || !Number.isFinite(pred)) continue;
+      // Forecast arrays are indexed from step 1; horizon h must use h - 1,
+      // not the first-step forecast for every requested horizon.
+      const pred = res.forecast[h - 1];
+      if (res.forecast.length < h || !Number.isFinite(actual) || !Number.isFinite(pred)) continue;
       actuals.push(actual);
       preds.push(pred);
       originValues.push(trainY[trainY.length - 1]?.[0] ?? NaN);
-      lowers.push(res.lowerBound ? res.lowerBound[0] : NaN);
-      uppers.push(res.upperBound ? res.upperBound[0] : NaN);
+      lowers.push(res.lowerBound && res.lowerBound.length >= h ? res.lowerBound[h - 1] : NaN);
+      uppers.push(res.upperBound && res.upperBound.length >= h ? res.upperBound[h - 1] : NaN);
       const originScale = mase([actual], [pred], trainY.map(r => r[0]));
       if (originScale != null) originMase.push(originScale);
     }
@@ -241,15 +244,15 @@ export function rollingOriginEvaluation(
       crps: null,
     };
     byHorizon.set(h, { metrics, prob, n: actuals.length });
-    for (let i = 0; i < actuals.length; i++) allErrors.push(Math.abs(actuals[i] - preds[i]));
+    allActuals.push(...actuals);
+    allPreds.push(...preds);
   }
 
-  const overallMae = allErrors.length ? allErrors.reduce((a, b) => a + b, 0) / allErrors.length : null;
   const overall: AccuracyMetrics = {
-    mae: overallMae,
-    rmse: null,
+    mae: mae(allActuals, allPreds),
+    rmse: rmse(allActuals, allPreds),
     mase: null,
-    smape: null,
+    smape: smape(allActuals, allPreds),
     directionalAccuracy: null,
   };
 
