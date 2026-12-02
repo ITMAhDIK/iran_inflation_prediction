@@ -365,7 +365,9 @@ function dynamicMultipliers(
   const dp: number[] = [];
   const dm: number[] = [];
   for (let j = 0; j <= q; j++) { dp.push(beta[posDpStart + j] || 0); dm.push(beta[posDmStart + j] || 0); }
-  const interceptTerm = intercept ? beta[0] : 0;
+  // Dynamic multipliers are deviations from the no-shock baseline; the
+  // deterministic intercept must therefore cancel and is not simulated.
+  const interceptTerm = 0;
 
   const simulate = (shockPlus: number, shockMinus: number): number[] => {
     // State: levels (deviations from steady state) and lag buffers.
@@ -386,8 +388,8 @@ function dynamicMultipliers(
         thetaPlus * xpLevel +
         thetaMinus * xmLevel +
         psi.reduce((s, v, i) => s + v * dyBuf[i], 0) +
-        dp.reduce((s, v, j) => s + v * (j === 0 ? dXp : dxpBuf[j]), 0) +
-        dm.reduce((s, v, j) => s + v * (j === 0 ? dXm : dxmBuf[j]), 0);
+        dp.reduce((s, v, j) => s + v * (j === 0 ? dXp : dxpBuf[j - 1]), 0) +
+        dm.reduce((s, v, j) => s + v * (j === 0 ? dXm : dxmBuf[j - 1]), 0);
       yLevel += dy;
       xpLevel += dXp;
       xmLevel += dXm;
