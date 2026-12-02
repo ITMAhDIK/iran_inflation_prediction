@@ -91,7 +91,7 @@ export default function App() {
           <p>No dataset imported yet. Please import a CSV in the Data Import tab first.</p>
         </section>
       )}
-      {view === 'risk' && <RiskView mode={mode} />}
+      {view === 'risk' && <RiskView dataset={dataset} mode={mode} />}
     </>
   );
 }
