@@ -73,9 +73,44 @@ function randnVec(K: number, rng: () => number): number[] {
   return Array(K).fill(0).map(() => randn(rng));
 }
 
-/** Draw from N(mu, sd^2) elementwise for a diagonal covariance. */
-function drawDiagNormal(mu: number[], sd: number[], rng: () => number): number[] {
-  return mu.map((m, i) => m + sd[i] * randn(rng));
+/** Draw from a multivariate normal using the full covariance matrix. */
+function drawMultivariateNormal(mean: number[], covariance: number[][], rng: () => number): number[] {
+  const n = mean.length;
+  let jitter = 0;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const L = zeros(n, n);
+    let valid = true;
+    for (let i = 0; i < n && valid; i++) {
+      for (let j = 0; j <= i; j++) {
+        const cij = (covariance[i][j] + covariance[j][i]) / 2 + (i === j ? jitter : 0);
+        let value = cij;
+        for (let k = 0; k < j; k++) value -= L[i][k] * L[j][k];
+        if (i === j) {
+          if (!(value > 0) || !Number.isFinite(value)) { valid = false; break; }
+          L[i][j] = Math.sqrt(value);
+        } else {
+          L[i][j] = value / L[j][j];
+        }
+      }
+    }
+    if (valid) {
+      const z = randnVec(n, rng);
+      return mean.map((m, i) => m + L[i].reduce((sum, lij, j) => sum + lij * z[j], 0));
+    }
+    jitter = attempt === 0 ? 1e-10 : jitter * 10;
+  }
+  throw new Error('Unable to factor the state covariance matrix for FFBS.');
+}
+
+function sampleQuantile(values: number[], probability: number): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  if (sorted.length === 0) return NaN;
+  const position = (sorted.length - 1) * probability;
+  const lower = Math.floor(position);
+  const upper = Math.ceil(position);
+  if (lower === upper) return sorted[lower];
+  const weight = position - lower;
+  return sorted[lower] * (1 - weight) + sorted[upper] * weight;
 }
 
 /** Kalman filter for one TVP equation (scalar observation). */
@@ -153,8 +188,7 @@ function drawBetaPath(
   const K = X[0].length;
   const { a, P, aPred, R } = kalmanFilter(y, X, qDiag, h);
   const path: number[][] = Array(T).fill(0).map(() => Array(K).fill(0));
-  const lastSd = P[T - 1].map((_, i) => Math.sqrt(Math.max(P[T - 1][i][i], 1e-12)));
-  let betaNext = drawDiagNormal(a[T - 1].slice(), lastSd, rng);
+  let betaNext = drawMultivariateNormal(a[T - 1].slice(), P[T - 1], rng);
   path[T - 1] = betaNext;
 
   for (let t = T - 2; t >= 0; t--) {
@@ -168,8 +202,7 @@ function drawBetaPath(
     const Var = clone(P[t]);
     for (let i = 0; i < K; i++)
       for (let j = 0; j < K; j++) Var[i][j] -= GRG[i][j];
-    const varSd = Var.map((_, i) => Math.sqrt(Math.max(Var[i][i], 1e-12)));
-    const draw = drawDiagNormal(mean, varSd, rng);
+    const draw = drawMultivariateNormal(mean, Var, rng);
     path[t] = draw;
   }
   return path;
@@ -205,15 +238,19 @@ function drawLogVolPath(
     let precision = 0.0;
     let meanNum = 0.0;
     if (t === 0) {
-      precision = 1 / sig2Xi;
-      meanNum = mu / sig2Xi;
-      if (T > 1) { precision += phi * phi / sig2Xi; meanNum += phi * (logH[1] - mu) / sig2Xi; }
+      // Stationary initial state: log h_0 ~ N(mu, sig2Xi / (1 - phi^2)).
+      precision = (1 - phi * phi) / sig2Xi;
+      meanNum = (1 - phi * phi) * mu / sig2Xi;
+      if (T > 1) {
+        precision += phi * phi / sig2Xi;
+        meanNum += phi * (logH[1] - (1 - phi) * mu) / sig2Xi;
+      }
     } else if (t === T - 1) {
-      precision = 1 / sig2Xi + phi * phi / sig2Xi;
-      meanNum = mu / sig2Xi + phi * (logH[T - 2] - mu) / sig2Xi;
+      precision = 1 / sig2Xi;
+      meanNum = ((1 - phi) * mu + phi * logH[t - 1]) / sig2Xi;
     } else {
       precision = (1 + phi * phi) / sig2Xi;
-      meanNum = mu / sig2Xi + phi * (logH[t - 1] + logH[t + 1] - 2 * mu) / sig2Xi;
+      meanNum = ((1 - phi) * (1 - phi) * mu + phi * (logH[t - 1] + logH[t + 1])) / sig2Xi;
     }
     const priorMean = meanNum / precision;
     const priorVar = 1 / precision;
@@ -303,9 +340,28 @@ export function tvpVarEstimate(
   const T = Y.length;
   const K = X[0]?.length ?? 0;
 
+  if (!Number.isInteger(nEq) || nEq < 1 || !Number.isInteger(lags) || lags < 1) {
+    warnings.push('nEq and lags must be positive integers.');
+    return emptyResult(nEq, lags, K, warnings);
+  }
+  if (!Number.isInteger(nBurn) || nBurn < 0 || !Number.isInteger(nKeep) || nKeep < 2 ||
+      !Number.isInteger(thin) || thin < 1 || !Number.isFinite(phi) || Math.abs(phi) >= 1) {
+    warnings.push('Invalid sampler options: nBurn >= 0, nKeep >= 2, thin >= 1, and |phi| < 1 are required.');
+    return emptyResult(nEq, lags, K, warnings);
+  }
+  if (T < 2 || Y.some(row => row.length !== nEq || row.some(v => !Number.isFinite(v)))) {
+    warnings.push('Y must be a non-empty rectangular matrix of finite observations.');
+    return emptyResult(nEq, lags, K, warnings);
+  }
+  if (X.length !== T || X.some(row => row.length !== K || row.some(v => !Number.isFinite(v)))) {
+    warnings.push('X must be a finite rectangular matrix with one row per Y observation.');
+    return emptyResult(nEq, lags, K, warnings);
+  }
+  if (K !== 1 + nEq * lags) {
+    warnings.push(`X must contain an intercept and exactly nEq × lags regressors (expected K=${1 + nEq * lags}, received K=${K}).`);
+    return emptyResult(nEq, lags, K, warnings);
+  }
   if (T < 50) warnings.push(`Short sample (T=${T}); TVP-VAR-SV estimates are imprecise.`);
-  if (X.length !== T) { warnings.push('X row count mismatch.'); return emptyResult(nEq, lags, K, warnings); }
-  if (nEq * lags + 1 > K) warnings.push('K appears too small for the stated nEq/lags; results may be misaligned.');
 
   const rng = mulberry32(seed);
 
@@ -376,10 +432,14 @@ export function tvpVarEstimate(
   for (let i = 0; i < nEq; i++) {
     for (let t = 0; t < T; t++) {
       for (let k = 0; k < K; k++) {
+        const samples: number[] = [];
         let s = 0, s2 = 0;
-        for (let d = 0; d < nDraws; d++) { const v = keepBeta[i][d][t][k]; s += v; s2 += v * v; }
+        for (let d = 0; d < nDraws; d++) {
+          const v = keepBeta[i][d][t][k];
+          samples.push(v); s += v; s2 += v * v;
+        }
         posteriorMean[t][i][k] = s / nDraws;
-        posteriorStd[t][i][k] = Math.sqrt(Math.max((s2 / nDraws) - (s / nDraws) ** 2, 0));
+        posteriorStd[t][i][k] = Math.sqrt(Math.max((s2 - s * s / nDraws) / Math.max(nDraws - 1, 1), 0));
       }
       let vs = 0;
       for (let d = 0; d < nDraws; d++) vs += keepLogH[i][d][t];
@@ -389,12 +449,13 @@ export function tvpVarEstimate(
 
   const credibleInterval: number[][][][] = Array(T).fill(0).map(() =>
     Array(nEq).fill(0).map(() => Array(K).fill(0).map(() => [0, 0])));
-  // Simplify: use posterior mean +/- 1.96*std as interval (normal approx).
+  // Empirical posterior quantiles; do not impose a normal approximation.
   for (let t = 0; t < T; t++)
     for (let i = 0; i < nEq; i++)
       for (let k = 0; k < K; k++) {
-        credibleInterval[t][i][k][0] = posteriorMean[t][i][k] - 1.96 * posteriorStd[t][i][k];
-        credibleInterval[t][i][k][1] = posteriorMean[t][i][k] + 1.96 * posteriorStd[t][i][k];
+        const samples = keepBeta[i].map(draw => draw[t][k]);
+        credibleInterval[t][i][k][0] = sampleQuantile(samples, 0.025);
+        credibleInterval[t][i][k][1] = sampleQuantile(samples, 0.975);
       }
 
   const latest = Array(nEq).fill(0).map(() => Array(K).fill(0));
@@ -405,39 +466,65 @@ export function tvpVarEstimate(
   for (let t = 0; t < T; t++)
     for (let i = 0; i < nEq; i++) posteriorMeanStdVol[t][i] = Math.exp(0.5 * volMean[t][i]);
 
-  const logPredictiveLikelihood = 0; // placeholder (not computed to avoid misleading precision)
+  const logPredictiveLikelihood = NaN;
+  warnings.push('MCMC convergence is not assessed (no multi-chain R-hat/ESS diagnostics); posterior draws are exploratory and are not certified for inference.');
+  warnings.push('Log predictive likelihood is unavailable because a proper out-of-sample predictive density is not implemented.');
 
   return {
     nEq, lags, T, K,
     coefficients: { posteriorMean, credibleInterval, latest },
     volatility: { posteriorMeanLogVol: volMean, posteriorMeanStd: posteriorMeanStdVol },
     logPredictiveLikelihood,
-    converged: true,
+    // A completed Gibbs loop is not evidence of convergence.
+    converged: false,
     warnings,
     nDraws,
     forecast: (hzs: number[], originIndex?: number): TvpVarForecast => {
       const origin = originIndex ?? T - 1;
-      const horizons = hzs;
-      const mean: number[][] = [];
-      const interval: number[][][] = [];
-      for (let hi = 0; hi < horizons.length; hi++) {
-        const h = horizons[hi];
-        const rowMean: number[] = [];
-        const rowInt: number[][] = [];
-        for (let i = 0; i < nEq; i++) {
-          // Random-walk forecast: coefficient at origin, volatility propagated simply.
-          let f = 0;
-          for (let k = 0; k < K; k++) f += posteriorMean[origin][i][k] * (k === 0 ? 1 : 0); // intercept-only placeholder
-          rowMean.push(f);
-          rowInt.push([f - 1.96 * posteriorMeanStdVol[origin][i], f + 1.96 * posteriorMeanStdVol[origin][i]]);
-        }
-        mean.push(rowMean);
-        interval.push(rowInt);
+      if (!Number.isInteger(origin) || origin < 0 || origin >= T) {
+        throw new RangeError('Forecast originIndex is outside the estimated sample.');
       }
-      return { origin, horizons, mean, interval };
+      if (hzs.some(h => !Number.isInteger(h) || h < 1)) {
+        throw new RangeError('Forecast horizons must be positive integers.');
+      }
+      const history = Y.slice(0, origin + 1).map(row => row.slice());
+      const requested = new Set(hzs);
+      const forecastMean = new Map<number, number[]>();
+      const forecastInterval = new Map<number, number[][]>();
+      const maxHorizon = hzs.length ? Math.max(...hzs) : 0;
+      for (let step = 1; step <= maxHorizon; step++) {
+        const regressors = [1];
+        for (let lag = 1; lag <= lags; lag++) {
+          const lagged = history[history.length - lag];
+          if (!lagged) throw new Error('Insufficient history for requested VAR lag order.');
+          for (let j = 0; j < nEq; j++) regressors.push(lagged[j]);
+        }
+        const rowMean = Array(nEq).fill(0);
+        const rowInterval: number[][] = [];
+        for (let eq = 0; eq < nEq; eq++) {
+          const beta = posteriorMean[origin][eq];
+          const betaVariance = posteriorStd[origin][eq];
+          const meanValue = dot(regressors, beta);
+          let predictiveVariance = posteriorMeanStdVol[origin][eq] ** 2;
+          for (let k = 0; k < K; k++) predictiveVariance += regressors[k] ** 2 * betaVariance[k] ** 2;
+          const sd = Math.sqrt(Math.max(predictiveVariance, 0));
+          rowMean[eq] = meanValue;
+          rowInterval.push([meanValue - 1.96 * sd, meanValue + 1.96 * sd]);
+        }
+        history.push(rowMean);
+        if (requested.has(step)) {
+          forecastMean.set(step, rowMean);
+          forecastInterval.set(step, rowInterval);
+        }
+      }
+      return {
+        origin,
+        horizons: hzs,
+        mean: hzs.map(h => forecastMean.get(h) ?? Array(nEq).fill(NaN)),
+        interval: hzs.map(h => forecastInterval.get(h) ?? Array(nEq).fill(0).map(() => [NaN, NaN])),
+      };
     },
   };
-}
 
 function emptyResult(nEq: number, lags: number, K: number, warnings: string[]): TvpVarResult {
   return {
