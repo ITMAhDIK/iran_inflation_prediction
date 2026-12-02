@@ -193,6 +193,62 @@ export function forecastNardl(
   });
 }
 
+export type BenchmarkId = 'naive' | 'drift' | 'historicalMean' | 'ar1';
+export interface BenchmarkEvaluation {
+  id: BenchmarkId;
+  label: string;
+  result: EvaluationResult;
+}
+
+/** Fit simple, transparent univariate benchmarks independently at each origin. */
+export function evaluateBenchmarksRolling(
+  y: number[], horizons: number[], originStart: number, originEnd: number,
+): BenchmarkEvaluation[] {
+  const definitions: { id: BenchmarkId; label: string; forecast: (train: number[], h: number) => number[] | null }[] = [
+    { id: 'naive', label: 'Naive (last value)', forecast: (train, h) => Array(h).fill(train[train.length - 1]) },
+    { id: 'drift', label: 'Drift', forecast: (train, h) => {
+      if (train.length < 2) return null;
+      const drift = train.slice(1).reduce((sum, value, i) => sum + value - train[i], 0) / (train.length - 1);
+      return Array.from({ length: h }, (_, i) => train[train.length - 1] + drift * (i + 1));
+    } },
+    { id: 'historicalMean', label: 'Historical mean', forecast: (train, h) => {
+      const mean = train.reduce((sum, value) => sum + value, 0) / train.length;
+      return Number.isFinite(mean) ? Array(h).fill(mean) : null;
+    } },
+    { id: 'ar1', label: 'AR(1) with intercept', forecast: (train, h) => {
+      if (train.length < 5) return null;
+      const x = train.slice(0, -1), z = train.slice(1);
+      const meanX = x.reduce((a, b) => a + b, 0) / x.length;
+      const meanZ = z.reduce((a, b) => a + b, 0) / z.length;
+      const variance = x.reduce((sum, value) => sum + (value - meanX) ** 2, 0);
+      if (variance <= 1e-12) return null;
+      const covariance = x.reduce((sum, value, i) => sum + (value - meanX) * (z[i] - meanZ), 0);
+      const phi = covariance / variance;
+      const alpha = meanZ - phi * meanX;
+      if (!Number.isFinite(phi) || !Number.isFinite(alpha)) return null;
+      const forecasts: number[] = [];
+      let previous = train[train.length - 1];
+      for (let step = 0; step < h; step++) {
+        previous = alpha + phi * previous;
+        if (!Number.isFinite(previous)) return null;
+        forecasts.push(previous);
+      }
+      return forecasts;
+    } },
+  ];
+  const Y = y.map(value => [value]);
+  const X = y.map(() => [] as number[]);
+  return definitions.map(definition => ({
+    id: definition.id,
+    label: definition.label,
+    result: rollingOriginEvaluation(Y, X, (trainY, _trainX, h) => {
+      const train = trainY.map(row => row[0]);
+      const forecast = definition.forecast(train, h);
+      return forecast ? { forecast } : null;
+    }, { horizons, originStart, originEnd }),
+  }));
+}
+
 export function evaluateMarkovRolling(
   y: number[], horizons: number[], originStart: number, originEnd: number, maxIter = 500,
 ): EvaluationResult {
