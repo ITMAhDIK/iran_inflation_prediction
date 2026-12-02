@@ -467,6 +467,7 @@ export function tvpVarEstimate(
 
   const logPredictiveLikelihood = NaN;
   warnings.push('MCMC convergence is not assessed (no multi-chain R-hat/ESS diagnostics); posterior draws are exploratory and are not certified for inference.');
+  warnings.push('Forecast intervals condition on posterior-mean coefficients and current volatility; they omit future coefficient-state evolution and cross-equation shock covariance, so they are approximate.');
   warnings.push('Log predictive likelihood is unavailable because a proper out-of-sample predictive density is not implemented.');
 
   return {
