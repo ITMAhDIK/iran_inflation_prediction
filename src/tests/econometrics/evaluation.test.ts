@@ -37,7 +37,15 @@ describe('evaluation metrics', () => {
     expect(smape([0, 0], [0, 0])).toBeNull();
     expect(mase([1, 2], [1, 2], [5, 5])).toBeNull(); // zero in-sample scaling
   });
-  it('handles non-finite', () => {
+  it('handles non-finite values using the valid-pair count', () => {
     expect(mae([1, NaN, 3], [1, 2, 3])).toBeCloseTo(0, 10);
+    expect(rmse([1, NaN, 3], [1, 2, 3])).toBeCloseTo(0, 10);
+    expect(mae([NaN, Infinity], [1, 2])).toBeNull();
+    expect(rmse([NaN, Infinity], [1, 2])).toBeNull();
+  });
+
+  it('computes MASE from valid adjacent in-sample pairs only', () => {
+    // Valid denominator pairs are |3-1| and |6-3|; the NaN pair is excluded.
+    expect(mase([4, 6], [3, 8], [1, 3, NaN, 6])).toBeCloseTo(1, 10);
   });
 });
