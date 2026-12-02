@@ -11,10 +11,27 @@ interface Props {
   mode: 'absolute' | 'percentage';
 }
 
-const fmt = (v: number | null, mode: 'absolute' | 'percentage'): string => {
+const fmt = (v: number | null, _mode: 'absolute' | 'percentage'): string => {
   if (v == null || !Number.isFinite(v)) return '—';
-  return mode === 'percentage' ? `${(v >= 0 ? '+' : '−')}${Math.abs(v).toFixed(2)}%` : v.toLocaleString();
+  // Coefficients, standard deviations and test statistics are not percentages.
+  return v.toLocaleString(undefined, { maximumFractionDigits: 4 });
 };
+
+function alignedCompleteRows(dataset: Dataset, ids: string[]): { dates: string[]; columns: number[][] } {
+  const selected = ids.map(id => dataset.series.get(id)).filter((s): s is AlignedSeries => Boolean(s));
+  if (selected.length !== ids.length) throw new Error('One or more selected series are unavailable.');
+  if (selected.some(s => s.frequency !== selected[0].frequency)) {
+    throw new Error('Selected series have different frequencies; resample them before estimation.');
+  }
+  const maps = selected.map(s => new Map(s.dates.map((date, i) => [date, s.values[i]])));
+  const dates = selected[0].dates.filter(date => maps.every(m => m.has(date)));
+  if (dates.length === 0) throw new Error('Selected series have no common observation dates.');
+  const columns = maps.map(m => dates.map(date => m.get(date) ?? null));
+  if (columns.some(col => col.some(v => v == null || !Number.isFinite(v)))) {
+    throw new Error('Selected series contain missing or non-finite values on common dates. Resolve missing observations rather than compressing time.');
+  }
+  return { dates, columns: columns as number[][] };
+}
 
 export function ModelRunner({ dataset, mode }: Props) {
   const series = Array.from(dataset.series.entries());
@@ -24,18 +41,13 @@ export function ModelRunner({ dataset, mode }: Props) {
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const valuesFor = (id: string | null): number[] => {
-    if (!id) return [];
-    const s = dataset.series.get(id);
-    if (!s) return [];
-    return s.values.filter((v): v is number => v !== null);
-  };
-
   const run = () => {
     setError(null); setResult(null);
-    const y = valuesFor(depVar);
-    if (y.length < 20) { setError('Not enough non-missing observations (need >= 20).'); return; }
     try {
+      if (!depVar) throw new Error('Select a dependent variable.');
+      const yRows = alignedCompleteRows(dataset, [depVar]);
+      const y = yRows.columns[0];
+      if (y.length < 20) throw new Error('Not enough aligned observations (need >= 20).');
       if (model === 'markov') {
         const res = msArxEstimate(y, [], { p: 1, nRegimes: 2 });
         if (!res.identified) { setError('Markov-Switching not identified: ' + res.warnings.join('; ')); return; }
@@ -55,10 +67,11 @@ export function ModelRunner({ dataset, mode }: Props) {
         ];
         setResult(lines.join('\n'));
       } else if (model === 'nardl') {
-        const x = valuesFor(indVar);
-        if (x.length < 20) { setError('Independent series needs >= 20 observations.'); return; }
-        const n = Math.min(y.length, x.length);
-        const res = nardlEstimate(y.slice(0, n), x.slice(0, n), { p: 1, q: 1, intercept: false });
+        if (!indVar || indVar === depVar) throw new Error('Select a distinct independent variable.');
+        const aligned = alignedCompleteRows(dataset, [depVar, indVar]);
+        const [alignedY, x] = aligned.columns;
+        if (alignedY.length < 20) throw new Error('Independent and dependent series need at least 20 common dated observations.');
+        const res = nardlEstimate(alignedY, x, { p: 1, q: 1, intercept: true });
         if (!res.ols.identified) { setError('NARDL not identified: ' + res.ols.warnings.join('; ')); return; }
         const lines = [
           'NARDL Error Correction Model (asymmetric)',
@@ -73,9 +86,10 @@ export function ModelRunner({ dataset, mode }: Props) {
       } else {
         // TVP-VAR: multivariate, use all series as Y, X = [1, Y_{t-1}]
         const ids = series.map(([id]) => id);
-        const mat: number[][] = ids.map(id => valuesFor(id));
-        const T = Math.min(...mat.map(m => m.length));
-        if (T < 50) { setError('TVP-VAR needs >= 50 observations per series.'); return; }
+        const aligned = alignedCompleteRows(dataset, ids);
+        const mat = aligned.columns;
+        const T = aligned.dates.length;
+        if (T < 50) throw new Error('TVP-VAR needs >= 50 common dated observations per series.');
         const Y: number[][] = [];
         const X: number[][] = [];
         for (let t = 1; t < T; t++) {
@@ -104,7 +118,7 @@ export function ModelRunner({ dataset, mode }: Props) {
   return (
     <section className="econ-card">
       <h2>Econometric Models</h2>
-      <p>Estimate on the imported dataset. All series shown use the selected output mode for display only; estimation is on canonical levels.</p>
+      <p>Estimation uses observations aligned by their actual dates. Missing values are not dropped because doing so would compress time. Coefficients and diagnostics retain their native units; the main calculator output mode does not turn them into percentages.</p>
       <div className="row">
         <label>Model
           <select value={model} onChange={e => setModel(e.target.value as ModelId)}>
