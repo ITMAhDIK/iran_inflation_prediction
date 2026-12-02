@@ -103,14 +103,24 @@ export function msArxEstimate(
   const p = options.p ?? 1;
   const nRegimes = options.nRegimes ?? 2;
   const n = y.length;
-  const nX = X.length > 0 ? X[0].length : 0;
+  const nX = X.length > 0 ? (X[0]?.length ?? 0) : 0;
 
+  if (!Number.isInteger(p) || p < 1 || !Number.isInteger(nRegimes) || nRegimes < 2 || nRegimes > 4) {
+    warnings.push('MS-ARX requires an integer AR order >= 1 and between 2 and 4 regimes.');
+    return emptyResult(Number.isInteger(nRegimes) && nRegimes >= 2 && nRegimes <= 4 ? nRegimes : 2,
+      Number.isInteger(p) && p >= 1 ? p : 1, nX, warnings);
+  }
   if (n <= p + 2) {
     warnings.push(`Insufficient observations (n=${n}) for MS-ARX(p=${p}, k=${nRegimes}).`);
     return emptyResult(nRegimes, p, nX, warnings);
   }
-  if (X.length > 0 && X.length !== n) {
-    warnings.push('Exogenous matrix row count does not match y length.');
+  if (y.some(v => !Number.isFinite(v))) {
+    warnings.push('Dependent series must contain only finite observations; resolve missing values before estimation.');
+    return emptyResult(nRegimes, p, nX, warnings);
+  }
+  if (X.length > 0 && (X.length !== n || nX === 0 ||
+      X.some(row => row.length !== nX || row.some(v => !Number.isFinite(v))))) {
+    warnings.push('Exogenous matrix must be finite, rectangular, non-empty by column, and have one row per y observation.');
     return emptyResult(nRegimes, p, nX, warnings);
   }
 
