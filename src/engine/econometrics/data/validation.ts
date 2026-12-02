@@ -62,11 +62,14 @@ export function validateObservations(
   }
 
   // Non-monotonic dates.
-  const sortedIsos = [...isos].sort();
-  for (let i = 1; i < sortedIsos.length; i++) {
-    if (sortedIsos[i] === sortedIsos[i - 1]) continue; // duplicates already flagged
-    if (sortedIsos[i] < sortedIsos[i - 1]) {
-      problems.push({ field: 'date', message: 'Dates are not in chronological order.', row: validParsed[i].index + 1 });
+  for (let i = 1; i < validParsed.length; i++) {
+    if (validParsed[i].iso < validParsed[i - 1].iso) {
+      problems.push({
+        field: 'date',
+        message: 'Dates are not in chronological order.',
+        row: validParsed[i].index + 1,
+        value: validParsed[i].iso,
+      });
       break;
     }
   }
@@ -161,8 +164,7 @@ export function normalizeObservations(
         v = Number.isFinite(n) ? n : null;
       }
       return { date: iso, kind: p ? p.gregorian ? 'gregorian' : 'jalali' : kind, value: v };
-    })
-    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    });
 }
 
 export function buildMetadata(
