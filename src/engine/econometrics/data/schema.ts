@@ -20,7 +20,6 @@ export function buildAlignedSeries(
 
   let cursor = isoToGregorian(sorted[0]?.date ?? '');
   let i = 0;
-  const stepMonths = stepForFrequency(metadata.frequency);
   const toIso = (g: { year: number; month: number; day: number } | null) =>
     g ? toGregorianISO(g) : '';
 
