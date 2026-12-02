@@ -14,9 +14,15 @@ describe('econometric data validation and alignment', () => {
     expect(result.problems.some(p => p.message.includes('not in chronological order'))).toBe(true);
   });
 
-  it('rejects malformed non-empty numeric cells instead of silently treating them as missing', () => {
+  it('parses valid grouped numbers and rejects malformed numeric cells', () => {
+    expect(normalizeObservations([
+      { date: '2020-01-01', value: '1,234.5' },
+    ], 'gregorian')[0].value).toBe(1234.5);
     expect(() => normalizeObservations([
       { date: '2020-01-01', value: '12x' },
+    ], 'gregorian')).toThrow('Invalid numeric value at source row 1');
+    expect(() => normalizeObservations([
+      { date: '2020-01-01', value: '1,23' },
     ], 'gregorian')).toThrow('Invalid numeric value at source row 1');
   });
 
