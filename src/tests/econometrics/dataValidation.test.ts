@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateObservations } from '../../engine/econometrics/data/validation';
+import { normalizeObservations, validateObservations } from '../../engine/econometrics/data/validation';
 import { buildAlignedSeries } from '../../engine/econometrics/data/schema';
 import type { Observation, SeriesMetadata } from '../../types/econometrics/data';
 
@@ -12,6 +12,12 @@ describe('econometric data validation and alignment', () => {
     const result = validateObservations(observations, 'monthly', 'gregorian');
     expect(result.valid).toBe(false);
     expect(result.problems.some(p => p.message.includes('not in chronological order'))).toBe(true);
+  });
+
+  it('rejects malformed non-empty numeric cells instead of silently treating them as missing', () => {
+    expect(() => normalizeObservations([
+      { date: '2020-01-01', value: '12x' },
+    ], 'gregorian')).toThrow('Invalid numeric value at source row 1');
   });
 
   it('accepts explicit nulls as missing observations', () => {
