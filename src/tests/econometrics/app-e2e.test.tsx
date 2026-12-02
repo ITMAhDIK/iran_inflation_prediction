@@ -9,7 +9,7 @@ describe('App rendering and output mode selector', () => {
     render(<App />);
     expect(screen.getByRole('radiogroup', { name: /Output mode/ })).toBeDefined();
     expect(screen.getByRole('radio', { name: /^Absolute Numbers$/ }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByText('Quantity Theory of Money')).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Quantity Theory of Money', level: 1 })).toBeDefined();
   });
 
   it('does not render the retired data-import, econometric-model, or inflation-risk navigation', () => {
