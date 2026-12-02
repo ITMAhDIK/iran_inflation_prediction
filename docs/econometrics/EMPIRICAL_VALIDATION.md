@@ -32,7 +32,7 @@ Never splice annual CBI observations into the monthly SCI series or splice CPI i
 - Expanding-window rolling origin; all transformations, model fitting, and scaling are recomputed using only observations available at each origin.
 - Horizons: 1, 3, 6, and 12 months.
 - Keep a final 12-month target window untouched by training.
-- Current UI uses the latest 36 eligible forecast origins where sample size permits; report the number of successful origins per model and horizon. Failed/non-converged fits are skipped and must not be hidden.
+- Current UI uses up to the latest 36 eligible forecast origins (origin indices `max(30, T-48)` through `T-13`, inclusive) where sample size permits; report the number of successful origins per model and horizon. Failed/non-converged fits are skipped and must not be hidden.
 - Report MAE, RMSE, MASE, sMAPE, and directional accuracy. MASE is scaled by the naive in-sample error at each origin.
 - Compare each model against all four benchmarks on exactly the same origin dates. If a model fails at an origin, disclose the smaller effective sample rather than comparing silently on different samples.
 - Do not use future observed exogenous values for NARDL. A NARDL backtest must state whether the future exogenous path is a real-time forecast, a separately specified scenario, or a constant-last-value assumption. These designs answer different questions and must not be mixed in one ranking.
