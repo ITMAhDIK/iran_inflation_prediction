@@ -80,7 +80,7 @@ export function ModelRunner({ dataset, mode }: Props) {
         const lines = [
           'NARDL Error Correction Model (asymmetric)',
           `Rho (error correction): ${fmt(res.rho, mode)}  Stable: ${res.stable}`,
-          `Theta+: ${fmt(res.ols.coefficients[2] ?? 0, mode)}  Theta-: ${fmt(res.ols.coefficients[3] ?? 0, mode)}`,
+          `Theta+: ${fmt(res.thetaPlus, mode)}  Theta-: ${fmt(res.thetaMinus, mode)}`,
           `Long-run multiplier +: ${fmt(res.longRunPlus, mode)}  -: ${fmt(res.longRunMinus, mode)}`,
           `Long-run asymmetry significant: ${res.longRunAsymmetry?.significantAt5 ?? false}`,
           `Short-run impact +: ${fmt(res.shortRunPlus, mode)}  -: ${fmt(res.shortRunMinus, mode)}`,
