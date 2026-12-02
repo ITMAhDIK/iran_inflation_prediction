@@ -51,6 +51,10 @@ export function forecastMarkov(
     return failed('markov', 'Markov-Switching AR(1)', variable, frequency, originDate, y.length, horizon,
       'The MS-AR(1) fit did not identify and converge; no forecast is reported. ' + fit.warnings.join(' '));
   }
+  if (fit.regimes.some(regime => Math.abs(regime.phi[0]) >= 1)) {
+    return failed('markov', 'Markov-Switching AR(1)', variable, frequency, originDate, y.length, horizon,
+      'At least one estimated regime has a non-stationary AR(1) coefficient; recursive forecasts are withheld.');
+  }
   let probabilities = fit.filtered[y.length - 1].slice();
   if (probabilities.length !== 2 || probabilities.some(v => !Number.isFinite(v)) ||
       Math.abs(probabilities.reduce((a, b) => a + b, 0) - 1) > 1e-6) {
@@ -121,6 +125,10 @@ export function forecastNardl(
   if (beta.length !== posDm + q + 1) {
     return failed('nardl', 'NARDL asymmetric ECM', variable, frequency, originDate, y.length, horizon,
       'The estimated coefficient vector does not match the requested NARDL lag specification.');
+  }
+  if (p === 1 && Math.abs(1 + (fit.rho ?? 0) + beta[posPsi]) >= 1) {
+    return failed('nardl', 'NARDL asymmetric ECM', variable, frequency, originDate, y.length, horizon,
+      'The implied level autoregressive root is not stable for the AR(1) error-correction dynamics; recursive forecasts are withheld.');
   }
 
   let xp = fit.xPlus[fit.xPlus.length - 1];
