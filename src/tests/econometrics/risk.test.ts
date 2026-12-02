@@ -37,13 +37,21 @@ describe('risk — indicators', () => {
     });
     expect(res.regime).toBe('high');
     expect(res.probabilityHighInflation).toBeCloseTo(0.9, 10); // 0.2+0.7
-    expect(res.probabilityCrisis).toBe(1); // 55 >= 50
+    expect(res.probabilityCrisis).toBeNull(); // a single threshold crossing is not a probability
+    expect(res.warnings.some(w => w.includes('not a crisis probability'))).toBe(true);
     expect(res.passThroughAsymmetric).toBe(true);
     expect(res.heuristicRiskScore).toBeGreaterThan(0);
     expect(res.heuristicRiskScore).toBeLessThanOrEqual(1);
     expect(res.riskTrend).toBe('rising');
     expect(res.summary).toContain('high');
   });
+  it('rejects invalid regime probability vectors', () => {
+    const res = computeRiskIndicators({ regimeProbabilities: [0.8, 0.8], currentRegimeIndex: 1 });
+    expect(res.regime).toBe('unknown');
+    expect(res.probabilityHighInflation).toBeNull();
+    expect(res.warnings.some(w => w.includes('sum to 1'))).toBe(true);
+  });
+
   it('handles missing inputs gracefully', () => {
     const res = computeRiskIndicators({});
     expect(res.regime).toBe('unknown');
