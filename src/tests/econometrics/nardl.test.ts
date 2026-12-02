@@ -62,6 +62,12 @@ describe('nardl — synthetic asymmetric parameter recovery', () => {
     // Dynamic multipliers present.
     expect(res.dynamicMultiplierPlus.length).toBeGreaterThan(0);
     expect(res.dynamicMultiplierMinus.length).toBeGreaterThan(0);
+
+    // The default intercept specification must also be identified; this catches
+    // accidental duplication of the constant in both the design and OLS wrapper.
+    const withIntercept = nardlEstimate(y, x, { p, q, intercept: true });
+    expect(withIntercept.ols.identified).toBe(true);
+    expect(withIntercept.ols.coefficients).toHaveLength(withIntercept.ols.k);
   });
 
   it('rejects mismatched, non-finite and invalid-lag inputs', () => {
