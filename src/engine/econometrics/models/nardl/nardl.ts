@@ -51,6 +51,9 @@ export interface NardlResult {
   /** Short-run impact multipliers (deltaPlus_0, deltaMinus_0). */
   shortRunPlus: number | null;
   shortRunMinus: number | null;
+  /** Lagged asymmetric level coefficients in the ECM. */
+  thetaPlus: number | null;
+  thetaMinus: number | null;
   /** Error-correction coefficient rho. */
   rho: number | null;
   rhoSE: number | null;
@@ -256,6 +259,7 @@ export function nardlEstimate(
     longRunPlus, longRunMinus, longRunPlusSE: lrPlusSE, longRunMinusSE: lrMinusSE,
     longRunPlusP: lrPlusP, longRunMinusP: lrMinusP,
     shortRunPlus, shortRunMinus,
+    thetaPlus, thetaMinus,
     rho, rhoSE, rhoP,
     stable,
     longRunAsymmetry, shortRunAsymmetry,
@@ -431,7 +435,7 @@ function emptyResult(p: number, q: number, warnings: string[]): NardlResult {
     p, q, nX: 1,
     ols: { coefficients: [], standardErrors: [], tStats: [], pValues: [], rSquared: NaN, adjustedRSquared: NaN, fStatistic: null, fPValue: null, residuals: [], fitted: [], residualStdError: NaN, dfResidual: NaN, n: 0, k: 0, covarianceMatrix: [], identified: false, warnings },
     longRunPlus: null, longRunMinus: null, longRunPlusSE: null, longRunMinusSE: null, longRunPlusP: null, longRunMinusP: null,
-    shortRunPlus: null, shortRunMinus: null, rho: null, rhoSE: null, rhoP: null, stable: false,
+    shortRunPlus: null, shortRunMinus: null, thetaPlus: null, thetaMinus: null, rho: null, rhoSE: null, rhoP: null, stable: false,
     longRunAsymmetry: null, shortRunAsymmetry: null,
     boundsTest: null,
     dynamicMultiplierPlus: [], dynamicMultiplierMinus: [],
