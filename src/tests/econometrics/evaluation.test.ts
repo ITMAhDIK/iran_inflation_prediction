@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mae, rmse, mase, smape, directionalAccuracy, intervalCoverage, intervalWidth } from '../../engine/econometrics/evaluation/index';
+import { mae, rmse, mase, smape, directionalAccuracy, intervalCoverage, intervalWidth, rollingOriginEvaluation } from '../../engine/econometrics/evaluation/index';
 
 describe('evaluation metrics', () => {
   const actual = [10, 12, 11, 13, 15];
@@ -37,6 +37,26 @@ describe('evaluation metrics', () => {
     expect(smape([0, 0], [0, 0])).toBeNull();
     expect(mase([1, 2], [1, 2], [5, 5])).toBeNull(); // zero in-sample scaling
   });
+  it('computes rolling directional accuracy relative to each forecast origin', () => {
+    const Y = [10, 20, 15, 30, 25, 40].map(value => [value]);
+    const X = Y.map(() => []);
+    const result = rollingOriginEvaluation(
+      Y, X,
+      trainY => ({ forecast: [trainY[trainY.length - 1][0] + 1] }),
+      { horizons: [1], originStart: 0, originEnd: 4 },
+    );
+    // The forecasts always point upward; three of five realized one-step moves were upward.
+    expect(result.byHorizon.get(1)?.metrics.directionalAccuracy).toBeCloseTo(0.6, 10);
+  });
+
+  it('rejects invalid rolling-origin bounds and horizons', () => {
+    const Y = [[1], [2], [3]];
+    const X = [[], [], []];
+    const fn = () => ({ forecast: [1] });
+    expect(() => rollingOriginEvaluation(Y, X, fn, { horizons: [1], originStart: -1, originEnd: 1 })).toThrow(RangeError);
+    expect(() => rollingOriginEvaluation(Y, X, fn, { horizons: [0], originStart: 0, originEnd: 1 })).toThrow(RangeError);
+  });
+
   it('handles non-finite values using the valid-pair count', () => {
     expect(mae([1, NaN, 3], [1, 2, 3])).toBeCloseTo(0, 10);
     expect(rmse([1, NaN, 3], [1, 2, 3])).toBeCloseTo(0, 10);
