@@ -74,6 +74,17 @@ describe('markov-switching — synthetic parameter recovery', () => {
     expect(Number.isFinite(res.aic)).toBe(true);
   });
 
+  it('rejects non-finite observations and malformed exogenous matrices', () => {
+    expect(msArxEstimate([1, 2, NaN, 4, 5, 6], [], { p: 1 }).identified).toBe(false);
+    expect(msArxEstimate([1, 2, 3, 4, 5, 6], [[1], [2]], { p: 1 }).identified).toBe(false);
+    expect(msArxEstimate([1, 2, 3, 4, 5, 6], [[1], [2], [3], [4], [5], [Infinity]], { p: 1 }).identified).toBe(false);
+  });
+
+  it('rejects invalid lag and regime specifications', () => {
+    expect(msArxEstimate([1, 2, 3, 4, 5, 6], [], { p: 0 }).identified).toBe(false);
+    expect(msArxEstimate([1, 2, 3, 4, 5, 6], [], { nRegimes: 5 }).identified).toBe(false);
+  });
+
   it('reports not-identified for too-short samples', () => {
     const res = msArxEstimate([1, 2, 3], [[]], { p: 1, nRegimes: 2 });
     expect(res.identified).toBe(false);
