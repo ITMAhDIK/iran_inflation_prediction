@@ -118,7 +118,7 @@ export function msArxEstimate(
     warnings.push('Dependent series must contain only finite observations; resolve missing values before estimation.');
     return emptyResult(nRegimes, p, nX, warnings);
   }
-  if (X.length > 0 && (X.length !== n || nX === 0 ||
+  if (X.length > 0 && (X.length !== n ||
       X.some(row => row.length !== nX || row.some(v => !Number.isFinite(v))))) {
     warnings.push('Exogenous matrix must be finite, rectangular, non-empty by column, and have one row per y observation.');
     return emptyResult(nRegimes, p, nX, warnings);
