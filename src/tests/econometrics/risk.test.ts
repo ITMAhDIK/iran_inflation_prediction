@@ -45,6 +45,12 @@ describe('risk — indicators', () => {
     expect(res.riskTrend).toBe('rising');
     expect(res.summary).toContain('high');
   });
+  it('normalizes small rounding drift in valid regime probabilities', () => {
+    const res = computeRiskIndicators({ regimeProbabilities: [0.505, 0.505], currentRegimeIndex: 1 });
+    expect(res.probabilityHighInflation).toBeCloseTo(0.5, 10);
+    expect(res.warnings.some(w => w.includes('ignored'))).toBe(false);
+  });
+
   it('rejects invalid regime probability vectors', () => {
     const res = computeRiskIndicators({ regimeProbabilities: [0.8, 0.8], currentRegimeIndex: 1 });
     expect(res.regime).toBe('unknown');
