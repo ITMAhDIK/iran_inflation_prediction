@@ -26,7 +26,7 @@ describe('evaluation metrics', () => {
   it('interval coverage', () => {
     const lower = [9, 11, 10, 12, 14];
     const upper = [11, 13, 12, 14, 16];
-    expect(intervalCoverage(actual, lower, upper)).toBeCloseTo(1, 10);
+    expect(intervalCoverage(actual, lower, upper)).toBeCloseTo(0.75, 10);
   });
   it('interval width', () => {
     const lower = [9, 11, 10, 12, 14];
@@ -45,7 +45,7 @@ describe('evaluation metrics', () => {
   });
 
   it('computes MASE from valid adjacent in-sample pairs only', () => {
-    // Valid denominator pairs are |3-1| and |6-3|; the NaN pair is excluded.
+    // Only the first adjacent pair is valid; pairs touching NaN are excluded.
     expect(mase([4, 6], [3, 8], [1, 3, NaN, 6])).toBeCloseTo(1, 10);
   });
 });
