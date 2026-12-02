@@ -161,8 +161,9 @@ export function normalizeObservations(
       if (r.value === null || r.value === undefined || String(r.value).trim() === '') {
         v = null;
       } else {
-        const normalized = normalizePersianDigits(String(r.value).trim().replace(/,/g, ''));
-        const n = Number(normalized);
+        const numericText = normalizePersianDigits(String(r.value).trim());
+        const validNumericSyntax = /^[+-]?(?:(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?$/.test(numericText);
+        const n = validNumericSyntax ? Number(numericText.replace(/,/g, '')) : NaN;
         if (!Number.isFinite(n)) {
           throw new Error(`Invalid numeric value at source row ${i + 1}: "${String(r.value)}".`);
         }
