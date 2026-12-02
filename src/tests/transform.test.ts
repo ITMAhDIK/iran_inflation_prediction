@@ -95,3 +95,30 @@ describe('DEFAULT_MODE and DEFAULT_BASELINE', () => {
     }
   });
 });
+
+
+describe('percentage-mode control conversions', () => {
+  const baseline: Values = { M: 1500, V: 2.5, P: 3, Y: 1250 };
+
+  it('converts displayed percentage changes back to canonical levels', async () => {
+    const { fromOutput } = await import('../engine/transform');
+    expect(fromOutput(100, 'M', 'percentage', baseline)).toBe(3000);
+    expect(fromOutput(-50, 'V', 'percentage', baseline)).toBe(1.25);
+    expect(fromOutput(100, 'P', 'percentage', baseline)).toBe(6);
+    expect(fromOutput(0, 'Y', 'percentage', baseline)).toBe(1250);
+  });
+
+  it('round-trips valid percentage changes', async () => {
+    const { fromPctChange } = await import('../engine/transform');
+    for (const change of [-100, -75.5, -0.01, 0, 25.25, 300]) {
+      const level = fromPctChange(change, baseline.M);
+      expect(pctChange(level, baseline.M)).toBeCloseTo(change, 10);
+    }
+  });
+
+  it('rejects percentage changes below -100 and non-positive baselines', async () => {
+    const { fromPctChange } = await import('../engine/transform');
+    expect(Number.isNaN(fromPctChange(-100.01, 1500))).toBe(true);
+    expect(Number.isNaN(fromPctChange(10, 0))).toBe(true);
+  });
+});
