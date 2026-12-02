@@ -18,7 +18,7 @@ export function DataImport({ onImport }: Props) {
 
   const parseCsv = (input: string): string[][] => {
     // RFC-4180-style parser: quoted commas, escaped quotes and embedded newlines.
-    const source = input.replace(/^\\uFEFF/, '');
+    const source = input.replace(/^\uFEFF/, '');
     const rows: string[][] = [];
     let row: string[] = [];
     let field = '';
@@ -34,8 +34,8 @@ export function DataImport({ onImport }: Props) {
         quoted = true;
       } else if (ch === ',') {
         row.push(field.trim()); field = '';
-      } else if (ch === '\\n' || ch === '\\r') {
-        if (ch === '\\r' && source[i + 1] === '\\n') i++;
+      } else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && source[i + 1] === '\n') i++;
         row.push(field.trim()); field = '';
         if (row.some(cell => cell.length > 0)) rows.push(row);
         row = [];
