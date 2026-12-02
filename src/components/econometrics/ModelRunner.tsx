@@ -101,7 +101,10 @@ export function ModelRunner({ dataset, mode }: Props) {
           X.push([1, ...ids.map(id => mat[ids.indexOf(id)][t - 1])]);
         }
         const res = tvpVarEstimate(Y, X, { nEq: ids.length, lags: 1, nBurn: 100, nKeep: 40, seed: 1 });
-        if (!res.converged) { setError('TVP-VAR did not converge.'); return; }
+        if (!res.converged) {
+          setError('TVP-VAR posterior draws are exploratory only: convergence diagnostics (multi-chain R-hat/ESS) are not implemented, so estimates are withheld. ' + res.warnings.join('; '));
+          return;
+        }
         const lines = [
           `TVP-VAR-SV (${ids.length} equations, 1 lag, Gibbs sampler)`,
           `Posterior draws: ${res.nDraws}`,
