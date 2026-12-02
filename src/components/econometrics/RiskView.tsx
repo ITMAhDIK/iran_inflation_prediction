@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { computeRiskIndicators, compoundMonthlyToAnnual, type RiskInputs } from '../../engine/econometrics/risk/index';
 import { msArxEstimate } from '../../engine/econometrics/models/markovSwitching/msArx';
+import { nardlEstimate } from '../../engine/econometrics/models/nardl/nardl';
 import type { Dataset } from '../../types/econometrics/data';
 
 const fmt = (v: number | null): string => v == null || !Number.isFinite(v) ? '—' : v.toFixed(2);
@@ -30,6 +31,7 @@ interface Props {
 export function RiskView({ dataset, mode: _mode }: Props) {
   const availableSeries = Array.from(dataset?.series.entries() ?? []);
   const [regimeSeriesId, setRegimeSeriesId] = useState<string>(availableSeries[0]?.[0] ?? '');
+  const [exchangeRateSeriesId, setExchangeRateSeriesId] = useState<string>('');
   const [regimeProbs, setRegimeProbs] = useState<string>('');
   const [currentRegime, setCurrentRegime] = useState<string>('');
   const [ptPlus, setPtPlus] = useState<string>('');
@@ -83,8 +85,32 @@ export function RiskView({ dataset, mode: _mode }: Props) {
         }
       }
 
-      const plus = optionalNumber(ptPlus, 'Positive pass-through');
-      const minus = optionalNumber(ptMinus, 'Negative pass-through');
+      let plus = optionalNumber(ptPlus, 'Positive pass-through');
+      let minus = optionalNumber(ptMinus, 'Negative pass-through');
+      if ((plus == null || minus == null) && exchangeRateSeriesId) {
+        const dependent = dataset?.series.get(regimeSeriesId);
+        const exchange = dataset?.series.get(exchangeRateSeriesId);
+        if (!dependent || !exchange) throw new Error('Select valid inflation and exchange-rate series for automatic NARDL estimation.');
+        if (dependent.frequency !== 'monthly' || exchange.frequency !== 'monthly') {
+          throw new Error('Automatic NARDL risk estimation requires monthly series.');
+        }
+        const exchangeByDate = new Map(exchange.dates.map((date, index) => [date, exchange.values[index]]));
+        const commonDates = dependent.dates.filter(date => exchangeByDate.has(date));
+        const alignedY = commonDates.map(date => dependent.values[dependent.dates.indexOf(date)]);
+        const alignedX = commonDates.map(date => exchangeByDate.get(date) ?? null);
+        if (commonDates.length < 30 || alignedY.some(v => v == null || !Number.isFinite(v)) ||
+            alignedX.some(v => v == null || !Number.isFinite(v))) {
+          throw new Error('The selected series need at least 30 common, complete monthly observations for NARDL.');
+        }
+        const fittedNardl = nardlEstimate(alignedY as number[], alignedX as number[], { p: 1, q: 1, intercept: true });
+        if (!fittedNardl.ols.identified || !fittedNardl.stable) {
+          warnings.push('Automatic NARDL pass-through is unavailable: the ECM was not identified or its error-correction coefficient is not stable.');
+        } else {
+          if (plus == null) plus = fittedNardl.longRunPlus ?? undefined;
+          if (minus == null) minus = fittedNardl.longRunMinus ?? undefined;
+          warnings.push('Pass-through values were estimated from the selected monthly inflation and exchange-rate series; verify their transformations and units.');
+        }
+      }
       const volatility = optionalNumber(vol, 'Inflation volatility');
       const persist = optionalNumber(persistence, 'Inflation persistence');
       const latest = optionalNumber(latestInfl, 'Latest monthly inflation');
@@ -137,12 +163,18 @@ export function RiskView({ dataset, mode: _mode }: Props) {
   return (
     <section className="econ-card">
       <h2>Hyperinflation Risk Engine</h2>
-      <p>Risk indicators combine model-derived regime probabilities with optional inputs. Composite scores are heuristics, not calibrated probabilities. Automatic regime estimation requires a monthly inflation-rate series; a CPI price index is not interchangeable with an inflation rate.</p>
+      <p>Risk indicators can estimate Markov regime probabilities and NARDL exchange-rate pass-through from selected monthly series. Composite scores are heuristics, not calibrated probabilities. Choose an inflation-rate series, not a CPI price index, and verify all variable transformations and units.</p>
       <div className="row">
         <label>Monthly inflation-rate series for automatic Markov estimation
           <select value={regimeSeriesId} onChange={e => setRegimeSeriesId(e.target.value)}>
             <option value="">Do not estimate automatically</option>
             {availableSeries.map(([id, series]) => <option key={id} value={id}>{series.metadata.name || id}</option>)}
+          </select>
+        </label>
+        <label>Exchange-rate series for automatic NARDL pass-through
+          <select value={exchangeRateSeriesId} onChange={e => setExchangeRateSeriesId(e.target.value)}>
+            <option value="">Do not estimate pass-through automatically</option>
+            {availableSeries.filter(([id]) => id !== regimeSeriesId).map(([id, series]) => <option key={id} value={id}>{series.metadata.name || id}</option>)}
           </select>
         </label>
         <label>Override regime probabilities (comma-separated, low→high)
