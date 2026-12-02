@@ -1,5 +1,6 @@
 import { VARS, type Values, type VarId } from '../types/economicVariables';
-import { formatValue } from '../engine/formatting';
+import { formatPct, formatValue } from '../engine/formatting';
+import { pctChange } from '../engine/transform';
 import { FORMULAS, identityGap, rearrangement, type SolveResult } from '../engine/quantityTheory';
 import type { OutputMode } from '../engine/transform';
 
@@ -11,6 +12,12 @@ export function CalculatedResult({ unknown, values, result, flash, mode, baselin
   const f = (id: VarId) => formatValue(values[id], id, mode, baseline);
   const formulaValue = (id: VarId) => formatValue(values[id], id, bodyMode, baseline);
   const gap = result.ok ? identityGap(values) : null;
+  const leftCheck = bodyMode === 'percentage'
+    ? formatPct(pctChange(values.M * values.V, baseline.M * baseline.V))
+    : formatValue(values.M * values.V, 'M', 'absolute', baseline);
+  const rightCheck = bodyMode === 'percentage'
+    ? formatPct(pctChange(values.P * values.Y, baseline.P * baseline.Y))
+    : formatValue(values.P * values.Y, 'M', 'absolute', baseline);
   return (
     <section id="result" className={`result${flash ? ' flash' : ''}${result.ok ? '' : ' bad'}`} aria-labelledby="res-h">
       <h2 id="res-h"><span className="sym">{unknown}</span> {VARS[unknown].name} <small>(calculated)</small></h2>
@@ -20,13 +27,13 @@ export function CalculatedResult({ unknown, values, result, flash, mode, baselin
           <p className="res-form">{rearrangement(unknown)}</p>
           <p className="res-form">{unknown} = ({formulaValue(num[0])} × {formulaValue(num[1])}) ÷ {formulaValue(den)} = {formulaValue(unknown)}</p>
           <p className="res-check">
-            Check: M × V = {formatValue(values.M * values.V, 'M', bodyMode, baseline)} and P × Y = {formatValue(values.P * values.Y, 'M', bodyMode, baseline)}
+            Check: M × V = {leftCheck} and P × Y = {rightCheck}
             {' '}— {gap! < 1e-9 ? 'the identity balances.' : `relative gap ${gap!.toExponential(2)}.`}
           </p>
           <p className="eq-note">
             {mode === 'percentage'
               ? 'Calculated result is a percentage change; the calculation and identity check below use absolute levels.'
-              : 'Calculated result is an absolute level; the calculation and identity check below show percentage changes from baseline.'}
+              : 'Calculated result is an absolute level; the calculation below shows percentage changes from baseline (display only, not a level identity).'}
           </p>
         </>
       ) : (
