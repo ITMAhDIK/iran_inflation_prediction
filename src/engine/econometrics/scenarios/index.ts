@@ -19,6 +19,10 @@ export interface ScenarioDefinition {
   shocks: Shock[];
 }
 
+export type ExchangeRateShockScale =
+  | { kind: 'log' }
+  | { kind: 'level'; baseline: number };
+
 export interface ScenarioResult {
   scenarioId: string;
   baseline: number[];
@@ -41,9 +45,19 @@ export function propagateNardl(
   scenario: ScenarioDefinition,
   nardl: { dynamicMultiplierPlus: number[]; dynamicMultiplierMinus: number[] },
   baselineForecast: number[],
+  shockScale?: ExchangeRateShockScale,
 ): ScenarioResult {
   const warnings: string[] = [];
   const horizons = baselineForecast.map((_, i) => i + 1);
+  const unsupported = scenario.shocks.filter(s => s.variable !== 'exchangeRate');
+  if (unsupported.length > 0) {
+    return {
+      scenarioId: scenario.id, baseline: baselineForecast, scenario: [...baselineForecast],
+      difference: baselineForecast.map(() => 0), horizons, valid: false,
+      note: 'NARDL propagation supports exchange-rate shocks only.',
+      warnings: ['Unsupported shocks were not applied: ' + unsupported.map(s => s.variable).join(', ')],
+    };
+  }
   const erShock = scenario.shocks.find(s => s.variable === 'exchangeRate');
   const pct = erShock ? erShock.percentChange : 0;
 
@@ -59,19 +73,47 @@ export function propagateNardl(
     return { scenarioId: scenario.id, baseline: baselineForecast, scenario: scenarioForecast, difference, horizons, note: 'No exchange-rate shock.', valid: true, warnings };
   }
 
+  if (!Number.isFinite(pct) || pct <= -100) {
+    return {
+      scenarioId: scenario.id, baseline: baselineForecast, scenario: [...baselineForecast],
+      difference: baselineForecast.map(() => 0), horizons, valid: false,
+      note: 'Invalid exchange-rate percentage shock.',
+      warnings: ['The percentage shock must be finite and greater than -100%.'],
+    };
+  }
+  if (!shockScale || (shockScale.kind === 'level' && (!Number.isFinite(shockScale.baseline) || shockScale.baseline <= 0))) {
+    return {
+      scenarioId: scenario.id, baseline: baselineForecast, scenario: [...baselineForecast],
+      difference: baselineForecast.map(() => 0), horizons, valid: false,
+      note: 'Exchange-rate scale is required to convert a percentage shock into NARDL regressor units.',
+      warnings: ['Specify whether the NARDL exchange-rate regressor is in logs or levels with its baseline value.'],
+    };
+  }
   const isDepreciation = pct > 0;
   const mult = isDepreciation ? nardl.dynamicMultiplierPlus : nardl.dynamicMultiplierMinus;
-  // Scale the dynamic multiplier by the shock size (first-order).
+  if (mult.length <= baselineForecast.length) {
+    return {
+      scenarioId: scenario.id, baseline: baselineForecast, scenario: [...baselineForecast],
+      difference: baselineForecast.map(() => 0), horizons, valid: false,
+      note: 'Dynamic multipliers do not cover the requested forecast horizon.',
+      warnings: ['The NARDL dynamic multiplier array must include horizon 0 and every requested forecast horizon.'],
+    };
+  }
+  const shockUnits = shockScale.kind === 'log'
+    ? Math.log1p(pct / 100)
+    : shockScale.baseline * pct / 100;
+  // The negative-shock multiplier already encodes the negative direction.
+  // Scale it by shock magnitude, not by a second negative sign.
   for (let i = 0; i < baselineForecast.length; i++) {
-    const m = i < mult.length ? mult[i] : 0;
-    const effect = m * (pct / 100); // percent change * multiplier
+    const m = mult[i + 1];
+    const effect = m * Math.abs(shockUnits);
     const s = baselineForecast[i] + effect;
     scenarioForecast.push(s);
-    difference.push(s - baselineForecast[i]);
+    difference.push(effect);
   }
 
   const direction = isDepreciation ? 'depreciation' : 'appreciation';
-  const note = `NARDL conditional simulation: ${pct > 0 ? '+' : ''}${pct}% exchange-rate ${direction}. ` +
+  const note = `NARDL conditional simulation: ${pct > 0 ? '+' : ''}${pct}% exchange-rate ${direction} (${shockScale.kind} regressor scale). ` +
     (nardl.dynamicMultiplierPlus.length && nardl.dynamicMultiplierMinus.length
       ? `Positive and negative pass-through are asymmetric (multipliers differ).`
       : 'Symmetric multiplier used.');
@@ -91,6 +133,14 @@ export function propagateMarkov(
 ): ScenarioResult {
   const warnings: string[] = [];
   const horizons = baselineForecast.map((_, i) => i + 1);
+  if (scenario.shocks.length > 0) {
+    return {
+      scenarioId: scenario.id, baseline: baselineForecast, scenario: [...baselineForecast],
+      difference: baselineForecast.map(() => 0), horizons, valid: false,
+      note: 'Markov regime means and transition probabilities do not identify structural shock responses.',
+      warnings: ['Scenario shocks were not applied; an estimated exogenous-response equation is required.'],
+    };
+  }
   const nReg = ms.regimes.length;
   const regimeMeans = ms.regimes.map(r => r.meanInflation);
 
