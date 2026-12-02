@@ -158,13 +158,18 @@ export function normalizeObservations(
       const p = parseDate(String(r.date));
       const iso = p ? p.iso : String(r.date);
       let v: number | null = null;
-      if (r.value === null || r.value === undefined || r.value === '') {
+      if (r.value === null || r.value === undefined || String(r.value).trim() === '') {
         v = null;
       } else {
-        const n = Number(normalizePersianDigits(String(r.value).replace(/,/g, '')));
-        v = Number.isFinite(n) ? n : null;
+        const normalized = normalizePersianDigits(String(r.value).trim().replace(/,/g, ''));
+        const n = Number(normalized);
+        if (!Number.isFinite(n)) {
+          throw new Error(`Invalid numeric value at source row ${i + 1}: "${String(r.value)}".`);
+        }
+        v = n;
       }
-      return { date: iso, kind: p ? p.gregorian ? 'gregorian' : 'jalali' : kind, value: v };
+      const sourceDate = String(r.date).trim();
+      return { date: iso, kind: sourceDate.startsWith('j') ? 'jalali' : kind, value: v };
     });
 }
 
